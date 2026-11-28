@@ -80,6 +80,9 @@ the software. — Carl*
 - **Nightly cleanup**, so the SD card never fills up.
 - **Themes:** Living Earth, Ground Station, Apollo Panel, Starship Ops,
   NWS Amber and more.
+- **Credits page** on both the classic site and the Earth Lab: the
+  open source projects, satellites, data sources, hardware and beta testers
+  behind the station. Testers are listed in `web/credits.ini`.
 
 ## Screenshots
 All taken at the USRadioguy station in Horicon, Wisconsin.

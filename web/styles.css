@@ -624,3 +624,15 @@ label
 		column-width: 350px;
 	}
 }
+
+/* Credits page (USRadioguy): spacing only, colors come from the theme */
+.creditItem { margin: 0 0 14px; line-height: 1.4; }
+.creditItem:last-child { margin-bottom: 0; }
+.creditName { font-weight: bold; }
+.creditName a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.creditBy { font-weight: normal; opacity: .75; }
+.creditText { opacity: .85; font-size: .95em; margin-top: 2px; }
+.creditText a { color: inherit; }
+.creditButton { display: inline-block; margin-top: 8px; padding: 6px 14px; border: 1px solid currentColor; border-radius: 6px; color: inherit; text-decoration: none; font-weight: bold; }
+.creditButton:hover { opacity: .8; }
+.creditItem.creditCompact { margin-bottom: 6px; }

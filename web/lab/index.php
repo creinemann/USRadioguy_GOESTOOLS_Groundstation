@@ -33,6 +33,7 @@ $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES); };
 			<a href="#/space" data-route="space">Space weather</a>
 			<a href="#/receivers" data-route="receivers">Receivers</a>
 			<a href="#/settings" data-route="settings">Settings</a>
+			<a href="#/credits" data-route="credits">Credits</a>
 		</nav>
 		<div class="clocks" aria-label="Current time">
 			<div><span class="clock-label">UTC</span><time id="clockUtc">--:--:--</time></div>
@@ -50,6 +51,7 @@ $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES); };
 	<script>window.STATION = <?php echo json_encode($station); ?>;</script>
 	<script src="lab-config.js?v=<?php echo $v('lab-config.js'); ?>"></script>
 	<script src="../emwin-catalog.js?v=<?php echo @filemtime(__DIR__ . '/../emwin-catalog.js'); ?>"></script>
+	<script src="../credits-data.js?v=<?php echo @filemtime(__DIR__ . '/../credits-data.js'); ?>"></script>
 	<script src="lab.js?v=<?php echo $v('lab.js'); ?>"></script>
 </body>
 </html>

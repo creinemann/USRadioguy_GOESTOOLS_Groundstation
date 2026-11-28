@@ -881,6 +881,27 @@ function themeCard(root, alone)
 }
 
 // ------------------------------------------------------------------ router
+function renderCredits()
+{
+	main.innerHTML = '<header class="page-head"><h1 class="display">Credits</h1><p class="lede">The people, satellites, data and open source software behind this ground station.</p></header><div class="credit-grid" id="creditGrid"></div>';
+	var grid = document.getElementById('creditGrid');
+	function entry(it) {
+		return '<div class="credit-item"><div class="credit-name">' + (it.link ? '<a href="' + esc(it.link) + '" target="_blank" rel="noopener">' + esc(it.name) + '</a>' : esc(it.name)) +
+			(it.by ? ' <span class="muted">' + esc(it.by) + '</span>' : '') + '</div>' + (it.text ? '<div class="caption">' + esc(it.text) + '</div>' : '') + '</div>';
+	}
+	(window.CREDITS || []).forEach(function (sec) {
+		grid.insertAdjacentHTML('beforeend', '<section class="bul-panel"><h2 class="h3" style="margin-top:0">' + esc(sec.title) + '</h2>' + sec.items.map(entry).join('') + '</section>');
+	});
+	grid.insertAdjacentHTML('beforeend', '<section class="bul-panel" id="creditPeople"><h2 class="h3" style="margin-top:0">Contributors and beta testers</h2><p class="caption">Loading…</p></section>');
+	fetch('../credits.php', { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return { people: [] }; }).then(function (d) {
+		var box = document.getElementById('creditPeople'); if (!box) return;
+		var people = (d && d.people) || [];
+		box.innerHTML = '<h2 class="h3" style="margin-top:0">Contributors and beta testers</h2>' +
+			(people.length ? people.map(function (p) { return entry({ name: p.name, by: p.by, text: p.text, link: p.link }); }).join('') : '<p class="caption">Thank you to everyone who has tested, reported problems and shared ideas.</p>') +
+			'<p class="caption" style="margin-top:14px">Found a problem or have an idea? <a href="https://github.com/creinemann/USRadioguy_GOESTOOLS_Groundstation/issues" target="_blank" rel="noopener">Open an issue on GitHub</a>.</p>';
+	});
+}
+
 function route()
 {
 	timers.forEach(clearInterval); timers = [];
@@ -894,6 +915,7 @@ function route()
 	else if (page == 'space') renderSpace();
 	else if (page == 'receivers') renderReceivers();
 	else if (page == 'settings') renderSettings();
+	else if (page == 'credits') renderCredits();
 	else renderOverview();
 	document.title = (page == 'overview' ? '' : (page == 'emwin' ? 'EMWIN' : page == 'settings' ? 'Local settings' : page.charAt(0).toUpperCase() + page.slice(1)) + ', ') + 'USradioguy ground station';
 }

@@ -726,6 +726,10 @@ function menuSelect(menuSlug)
 		renderEarthHub();
 		break;
 		
+		case 'Credits':
+		renderCredits();
+		break;
+		
 		case 'Current-Weather':
 		barTitle.innerHTML = "Current Weather";
 		mainContent.innerHTML = "";
@@ -2311,6 +2315,7 @@ window.addEventListener("load", function()
 			renderMenuItem('Local-Settings', 'cogs', 'Local Settings');
 			if(config.showSysInfo) renderMenuItem('System-Info', 'info-circle', 'System Info');
 			renderMenuItem('Ground-Station', 'satellite-dish', 'Ground Station');
+			renderMenuItem('Credits', 'heart', 'Credits');
 			renderLinkMenuItem('Lab', 'globe-americas', LAB_MENU_TITLE, programPath + 'lab/');
 			
 			//Select the topmost menu if one is not selected
@@ -2743,4 +2748,39 @@ function renderEarthHub()
 	document.getElementById('ehGlobeImg').style.transition = 'opacity .4s, transform .6s';
 	show(globes[0]);
 	if(globes.length > 1) earthHubTimer = setInterval(function() { at = (at + 1) % globes.length; show(globes[at]); }, 20000);
+}
+
+// =====================================================================
+// Credits page (USRadioguy, November 2026). Uses the theme's own cards.
+// The people under "Contributors and beta testers" come from
+// credits.ini (see credits.php), so they can be added any time.
+// =====================================================================
+
+function renderCredits()
+{
+	var esc = function(t) { return String(t).replace(/[&<>"]/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+	var entry = function(it) {
+		return "<div class='creditItem" + (it.text || it.button ? "" : " creditCompact") + "'><div class='creditName'>" + (it.link ? "<a href='" + esc(it.link) + "' target='_blank' rel='noopener'>" + esc(it.name) + "</a>" : esc(it.name)) +
+			(it.by ? " <span class='creditBy'>" + esc(it.by) + "</span>" : "") + "</div>" + (it.text ? "<div class='creditText'>" + esc(it.text) + "</div>" : "") +
+			(it.button ? "<a class='creditButton' href='" + esc(it.buttonLink) + "' target='_blank' rel='noopener'>" + (it.buttonIcon ? "<i class='fa fa-" + esc(it.buttonIcon) + "'></i> " : "") + esc(it.button) + "</a>" : "") + "</div>";
+	};
+	barTitle.innerHTML = "Credits";
+	mainContent.innerHTML = "";
+	CREDITS.forEach(function(sec, i) {
+		renderStiffCard("credits" + i, sec.title);
+		document.getElementById("credits" + i + "CardBody").innerHTML = sec.items.map(entry).join('');
+	});
+	renderStiffCard("creditsPeople", "Contributors and beta testers");
+	var body = document.getElementById("creditsPeopleCardBody");
+	var req = new XMLHttpRequest();
+	req.onload = function() {
+		var people = [];
+		try { people = JSON.parse(req.responseText).people || []; } catch(e) {}
+		body.innerHTML = (people.length ? people.map(entry).join('') : "<div class='creditText'>Thank you to everyone who has tested, reported problems and suggested ideas.</div>") +
+			"<div class='creditText' style='margin-top:12px'>Found a problem or have an idea? <a href='https://github.com/creinemann/USRadioguy_GOESTOOLS_Groundstation/issues' target='_blank' rel='noopener'>Open an issue on GitHub</a>.</div>";
+	};
+	req.onerror = req.onload;
+	req.open("GET", programPath + "credits.php", true);
+	req.send();
+	columnCalc();
 }

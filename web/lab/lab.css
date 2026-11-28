@@ -408,3 +408,9 @@ body { overflow-x: clip; }
 .set-row > span { color: var(--starlight); }
 .set-row select, .set-row input, #set_theme { background: transparent; color: inherit; border: 1px solid var(--line-strong); border-radius: 6px; padding: 6px 8px; font: inherit; min-width: 14em; }
 .set-row select option, #set_theme option { color: #111; }
+
+/* Credits */
+.credit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; align-items: start; }
+.credit-grid .bul-panel { margin: 0; }
+.credit-item { margin: 0 0 12px; }
+.credit-name { font-weight: 600; }
