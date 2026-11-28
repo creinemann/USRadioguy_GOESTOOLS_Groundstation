@@ -1,0 +1,12 @@
+[Unit]
+Description=Ground station - download NASA FIRMS active fires twice a day
+
+[Timer]
+# twice a day, local time; the random delay spreads stations' downloads out
+OnCalendar=*-*-* 06:15:00
+OnCalendar=*-*-* 18:15:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -20,6 +20,7 @@ window.CREDITS = [
 		{ name: "NOAA / NESDIS", link: "https://www.nesdis.noaa.gov", text: "GOES-19 (East) and GOES-18 (West) HRIT broadcast: imagery, EMWIN and space weather messages." },
 		{ name: "Japan Meteorological Agency", link: "https://www.jma.go.jp/jma/indexe.html", text: "Himawari-9 imagery, relayed by NOAA over GOES-18." },
 		{ name: "National Weather Service", link: "https://www.weather.gov/emwin/", text: "EMWIN bulletins, charts and radar, and the EMWIN Text Product Catalog." },
+		{ name: "NASA FIRMS", by: "LANCE, NASA Earth Science Data and Information System", link: "https://firms.modaps.eosdis.nasa.gov", text: "Active fire detections from VIIRS on NOAA-20 and NOAA-21, used for USRG Active Fires." },
 		{ name: "NOAA / NASA JPSS", link: "https://www.nesdis.noaa.gov/our-satellites/currently-flying/joint-polar-satellite-system", text: "VIIRS true color imagery." }
 	] },
 	{ title: "Earth imagery and maps", items: [

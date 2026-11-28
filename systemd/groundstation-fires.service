@@ -1,0 +1,12 @@
+[Unit]
+Description=Ground station - USRG_ActiveFires (NASA FIRMS fires on the Night LUT full disk)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+ExecStart=/usr/bin/python3 @REPO@/scripts/active-fires.py --data @DATA@
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=150%

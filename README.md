@@ -73,6 +73,9 @@ the software. — Carl*
 - **Space weather from the internet** (optional): the Sun from NASA SDO
   and GOES-18 SUVI, aurora and solar wind forecasts from NOAA SWPC, and
   NASA's 24-hour SDO movies, downloaded only when you press a button.
+- **Active fires from the internet** (optional): NASA FIRMS fire
+  detections from the last 24 hours, drawn twice a day on the Night LUT
+  full disk of GOES-19, GOES-18 and Himawari-9 (USRG_ActiveFires).
 - **Ground Station HUD:** live goesrecv signal quality (Viterbi errors,
   packets per second, gain, frequency) plus the Pi's CPU, temperature,
   memory and disk.
@@ -109,6 +112,10 @@ land colors for late November. The clouds are the same live data.*
 ### USRG_GeoFusion
 ![USRG_GeoFusion: GeoColor with the colored cold cloud tops, GOES-19, GOES-18 and Himawari-9](docs/images/usrg-geofusion.jpg)
 *GeoColor with the enhanced Channel 13 colors on top: grey parts of the enhancement are left out, so only the cold cloud tops are colored.*
+
+### USRG_ActiveFires
+![USRG_ActiveFires: NASA FIRMS active fires from the last 24 hours on the GOES-19 full disk](docs/images/usrg-activefires.jpg)
+*NASA FIRMS fire detections (VIIRS on NOAA-20 and NOAA-21) from the last 24 hours, drawn on the GOES-19 full disk. The brighter spots are the strongest fires.*
 
 ### Ground Station HUD
 ![Ground Station HUD: signal lock, decoder gauges, Viterbi and packet-rate history, event log and Pi health](docs/images/ground-station-hud.jpg)
@@ -175,6 +182,8 @@ Other options:
 - `SHARE=yes` shares the imagery folder on your network, for a Windows
   website. Set the share password afterwards with
   `sudo smbpasswd -a $USER`.
+- `SPACE_NET=yes` and `FIRES=yes` turn on space weather and active
+  fires from the internet.
 - `SKIP_GOESTOOLS=1` keeps an existing goestools.
 - `OVERWRITE_CONF=yes` replaces existing `/etc/goestools` configs.
 
@@ -258,6 +267,22 @@ The same button downloads NASA's own 24-hour SDO 193 and 171 movies
 finishes, press **Refresh the page** to see the new images and loops. If
 you also have a GRB folder, its images are used and the internet fills
 in the rest.
+
+### Active fires from the internet (optional)
+The installer asks *"Turn on active fires from the internet?"*. Answer
+**yes** and, twice a day (around 06:15 and 18:15), the Pi downloads the
+last 24 hours of active fire detections from
+[NASA FIRMS](https://firms.modaps.eosdis.nasa.gov) and draws them on your
+newest Night LUT full disk as **USRG_ActiveFires**: GOES-19, GOES-18, and
+Himawari-9 on a GOES-18 station (the installer adds a Himawari-9 Night LUT
+product for this). **This needs the Pi to be able to reach the internet.**
+No FIRMS account or key is needed.
+
+The fires come from VIIRS on NOAA-20 and NOAA-21. MODIS is not used:
+NASA ends Terra observations on 1 December 2026, with Aqua to follow, and
+NOAA-20 and NOAA-21 replace them in FIRMS. Detections FIRMS rates as low
+confidence are left out. To run it by hand:
+`sudo systemctl start groundstation-fires.service`.
 
 ### Space Weather pages (optional, for GRB stations)
 GOES HRIT doesn't carry Sun imagery, but a **GRB** station does. If

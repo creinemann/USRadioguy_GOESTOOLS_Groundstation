@@ -208,6 +208,8 @@ def main():
     ap.add_argument("--space-net", default="", metavar="DIR",
                     help="folder for space weather images downloaded from the internet when someone presses "
                          "the button on the Space Weather page (turns on the Space Weather pages)")
+    ap.add_argument("--fires", action="store_true",
+                    help="list USRG_ActiveFires (NASA FIRMS fires drawn by scripts/active-fires.py)")
     a = ap.parse_args()
     if len(a.sat) != len(a.goesproc):
         sys.exit("--sat and --goesproc must be given the same number of times")
@@ -227,6 +229,12 @@ def main():
     for sat, gp in zip(a.sat, a.goesproc):
         dirs |= produced_dirs(goesproc_handlers(gp))
         sats.append(sat)
+    if a.fires:
+        # active-fires.py draws on the Night LUT (or infrared) full disk of each satellite
+        for sat in sats:
+            dirs.add(sat + "/fd/USRG_ActiveFires")
+        if any(d.startswith("himawari9/") for d in dirs):
+            dirs.add("himawari9/fd/USRG_ActiveFires")
     # NWS/EMWIN/text come from whichever satellite is received (prefer GOES-19)
     nws_sat = "goes19" if "goes19" in sats else sats[0]
 
@@ -360,13 +368,13 @@ maxUserFiles = 1000
     lab = {}
     for sat in sats:
         info, s = SAT_INFO[sat], SAT_INFO[sat]["suffix"]
-        prods = pick(abi_items, s, [("fdNIGHTLUT" + s, "Color"), ("fdGeoColor" + s, "GeoColor"), ("fdGeoFusion" + s, "GeoFusion"), ("fdCUSTOMLUT" + s, "Color"),
+        prods = pick(abi_items, s, [("fdNIGHTLUT" + s, "Color"), ("fdGeoColor" + s, "GeoColor"), ("fdGeoFusion" + s, "GeoFusion"), ("fdFires" + s, "Fires"), ("fdCUSTOMLUT" + s, "Color"),
                                     ("fdch07e_" + s, "Shortwave IR"), ("fdch13_" + s, "Infrared"),
                                     ("fdch02_" + s, "Visible"), ("fdch09e_" + s, "Water vapor")])
         if prods:
             lab[info["key"]] = dict(name=info["name"], tab=info["tab"], lon=info["lon"], region=info["region"],
                                     rx=info["key"], products=prods)
-    him = pick(abi_items, "18", [("fdhimgeo_18", "GeoColor"), ("fdhimfus_18", "GeoFusion"), ("fdhimfc_18", "Color"), ("fdhimir_18", "Infrared"), ("fdhimire_18", "IR enhanced"), ("fdhimvs_18", "Visible"), ("fdhimwve_18", "Water vapor")])
+    him = pick(abi_items, "18", [("fdhimgeo_18", "GeoColor"), ("fdhimfus_18", "GeoFusion"), ("fdhimfire_18", "Fires"), ("fdhimnight_18", "Night LUT"), ("fdhimfc_18", "Color"), ("fdhimir_18", "Infrared"), ("fdhimire_18", "IR enhanced"), ("fdhimvs_18", "Visible"), ("fdhimwve_18", "Water vapor")])
     if him:
         lab["himawari"] = dict(name="Himawari-9", tab="Himawari-9", lon="140.7° east",
                                region="East Asia, Australia and the western Pacific", rx="west",
