@@ -270,10 +270,9 @@ in the rest.
 
 ### Active fires from the internet (optional)
 The installer asks *"Turn on active fires from the internet?"*. Answer
-**yes** and, twice a day (around 06:15 and 18:15), the Pi downloads the
-last 24 hours of active fire detections from
-[NASA FIRMS](https://firms.modaps.eosdis.nasa.gov) and draws them on your
-newest Night LUT full disk as **USRG_ActiveFires**: GOES-19, GOES-18, and
+**yes** and, twice a day, the Pi downloads the last 24 hours of active
+fire detections from [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov)
+and draws them on your newest Night LUT full disk as **USRG_ActiveFires**: GOES-19, GOES-18, and
 Himawari-9 on a GOES-18 station (the installer adds a Himawari-9 Night LUT
 product for this). **This needs the Pi to be able to reach the internet.**
 No FIRMS account or key is needed.
@@ -281,7 +280,11 @@ No FIRMS account or key is needed.
 The fires come from VIIRS on NOAA-20 and NOAA-21. MODIS is not used:
 NASA ends Terra observations on 1 December 2026, with Aqua to follow, and
 NOAA-20 and NOAA-21 replace them in FIRMS. Detections FIRMS rates as low
-confidence are left out. To run it by hand:
+confidence are left out.
+
+It runs at 06:15 and 18:15 Pi time. Each Pi starts at a random moment
+up to 30 minutes after that, so many stations don't all download from
+NASA at once. The download itself takes only seconds. To run it by hand:
 `sudo systemctl start groundstation-fires.service`.
 
 ### Space Weather pages (optional, for GRB stations)
@@ -322,14 +325,19 @@ Still worth doing now and then, and after a big update:
 install.sh                  Raspberry Pi installer
 install-windows.ps1         Windows (XAMPP) website installer
 goestools/                  goesrecv.conf and goesproc configs (GOES-19, GOES-18 + Himawari-9)
+  snippets/                   handlers the installer adds to a kept goesproc config
 web/                        the website (Vitality GOES + USRadioguy additions)
   config/station.ini.example  station name, receivers, optional Grafana keys
   lab/                        Lab view
   station_stats.php           receiver + system stats for the HUD and Lab view
+  credits-data.js             the Credits page (classic site and Lab view)
+  credits.ini                 contributors and beta testers on the Credits page
 scripts/
   make-site-config.py       writes the site config from your goesproc config
   create-24h-videos.py      24-hour video loops (Linux)
   cleanup-imagery.sh        deletes old imagery
+  active-fires.py           USRG_ActiveFires: NASA FIRMS fires on the Night LUT full disk
+  add-geofusion.py          adds USRG_GeoFusion to a kept goesproc config
 systemd/                    service and timer units (filled in by install.sh)
 templates/vitality/         product catalog the site config is built from
 windows/                    Windows scripts: video loops, cleanup, copy imagery from the Pis
@@ -402,6 +410,10 @@ a separate computer:
   License; see the `OFL-*.txt` files.
 - SDO imagery courtesy of NASA/SDO. SUVI and space weather products
   courtesy of NOAA.
+- Active fire data: NASA FIRMS (LANCE), from VIIRS on NOAA-20 and
+  NOAA-21, [firms.modaps.eosdis.nasa.gov](https://firms.modaps.eosdis.nasa.gov).
+- The full list, including the beta testers, is on the site's
+  **Credits** page.
 
 If you find this useful, please [support it on Ko-fi](https://ko-fi.com/usradioguy).
 
