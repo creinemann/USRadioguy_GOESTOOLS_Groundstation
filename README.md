@@ -11,7 +11,7 @@ station in Horicon, Wisconsin, packaged so anyone can install it with
 **one script**.
 ## 📖 How to install: start here
 **New to this? Follow the step-by-step guide on USRadioguy.com:
-[Installing USRadioguy goestools on a Raspberry Pi](https://usradioguy.com/installing-usradioguy-goestools-on-a-raspberry-pi/).**
+[Installing USRadioguy goestools on a Raspberry Pi](https://usradioguy.com/goestools/).**
 It walks you through everything, from flashing the SD card to seeing your
 first image.
 
