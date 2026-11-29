@@ -43,9 +43,11 @@ REQ, RPOL, HSAT, ECC = 6378137.0, 6356752.31414, 42164160.0, 0.0818191910435
 # (measured against its own map lines; the satellite itself is at 140.7 E).
 SATS = [
     dict(key="goes19", name="GOES-19", lon=-75.2, res=0.303688 / 5424, ref=5424,
-         base=["goes19/fd/CUSTOMLUT_NIGHT", "goes19/fd/ch13NOMAP", "goes19/fd/ch13"], prefix="goes19"),
+         base=["goes19/fd/CUSTOMLUT_NIGHT", "goes19/fd/ch13NOMAP", "goes19/fd/ch13"], prefix="goes19",
+         receives="goes19/fd/ch02"),
     dict(key="goes18", name="GOES-18", lon=-137.0, res=0.303688 / 5424, ref=5424,
-         base=["goes18/fd/CUSTOMLUT_NIGHT", "goes18/fd/ch13NOMAP", "goes18/fd/ch13"], prefix="GOES18"),
+         base=["goes18/fd/CUSTOMLUT_NIGHT", "goes18/fd/ch13NOMAP", "goes18/fd/ch13"], prefix="GOES18",
+         receives="goes18/fd/ch02"),
     dict(key="himawari9", name="Himawari-9", lon=139.95, res=1.4000e-4, ref=2200,
          base=["himawari9/fd/NIGHTLUT", "himawari9/fd/ir", "himawari9/fd|_IR_"], prefix="Himawari9"),
 ]
@@ -114,8 +116,12 @@ def project(lat, lon, lon0, res, w, h):
 
 # ------------------------------------------------------------------ images
 def newest_base(data, sat, max_age_h):
-    """Newest image of the first base product that has one recent enough."""
-    for rel in sat["base"]:
+    """Newest image of the first base product that has one recent enough.
+    Infrared is only a stand-in on a station that receives the satellite itself
+    (GOES-19 relays GOES-18 infrared; that relay is not used)."""
+    for i, rel in enumerate(sat["base"]):
+        if i and sat.get("receives") and not os.path.isdir(os.path.join(data, sat["receives"])):
+            break
         rel, _, must = rel.partition("|")        # "folder|_IR_": only files with _IR_ in the name
         files = glob.glob(os.path.join(data, rel, "*", "*.jpg")) + glob.glob(os.path.join(data, rel, "*.jpg"))
         files = [f for f in files if STAMP.search(os.path.basename(f)) and must in os.path.basename(f)]
@@ -188,12 +194,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", required=True, help="goesproc output folder (the one with goes19/, goes18/, himawari9/)")
     ap.add_argument("--out", help="where to write USRG_ActiveFires (default: same as --data)")
-    ap.add_argument("--cache", help="where to keep the downloaded FIRMS files (default: DATA/fires)")
+    ap.add_argument("--cache", help="where to keep the downloaded FIRMS files (default: ~/.cache/usradioguy-fires)")
     ap.add_argument("--csv", nargs="*", help="use these FIRMS CSV files, no download")
     ap.add_argument("--max-age", type=float, default=6, help="newest Night LUT image must be this many hours old or less")
     a = ap.parse_args()
     out = a.out or a.data
-    files = a.csv if a.csv else download(a.cache or os.path.join(a.data, "fires"))
+    # kept out of the imagery folder, so a sync to another computer doesn't copy them
+    files = a.csv if a.csv else download(a.cache or os.path.expanduser("~/.cache/usradioguy-fires"))
     if not files:
         log("no fire data (no internet?) - nothing drawn")
         return 1
