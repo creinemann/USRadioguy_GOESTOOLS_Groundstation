@@ -121,6 +121,11 @@ land colors for late November. The clouds are the same live data.*
 ![USRG_ActiveFires: NASA FIRMS active fires from the last 24 hours on the GOES-19 full disk](docs/images/usrg-activefires.jpg)
 *NASA FIRMS fire detections (VIIRS on NOAA-20 and NOAA-21) from the last 24 hours, drawn on the GOES-19 full disk. The brighter spots are the strongest fires.*
 
+### Dish alignment
+<img src="docs/images/dish-alignment.jpg" alt="Dish alignment page in the Earth Lab, locked at 94% signal quality on the GOES-19 Pi" width="300">
+
+*The Earth Lab's Dish alignment page on a phone: live signal quality from goesrecv five times a second, with the gold peak-hold marker. Turn the dish slowly; when the number falls after the peak, ease back to the marker. Tap Tone on to hear the signal instead of watching it.*
+
 ### Ground Station HUD
 ![Ground Station HUD: signal lock, decoder gauges, Viterbi and packet-rate history, event log and Pi health](docs/images/ground-station-hud.jpg)
 *Live signal lock, decoder stats, Viterbi and packet-rate history, an
