@@ -894,8 +894,6 @@ elseif($_GET['type'] == "alertJSON")
 	foreach($caeFiles as $thisFile) $returnData['amberAlerts'] = array_merge($returnData['amberAlerts'], linesToParagraphs(file($thisFile), 4));
 	foreach($cdwFiles as $thisFile) $returnData['civilDangerWarnings'] = array_merge($returnData['civilDangerWarnings'], linesToParagraphs(file($thisFile), 4));
 	foreach($eviFiles as $thisFile) $returnData['localEvacuations'] = array_merge($returnData['localEvacuations'], linesToParagraphs(file($thisFile), 4));
-	//Added link to wwFiles
-	foreach($wwFiles as $thisFile) $returnData['weatherWarnings'] = array_merge($returnData['weatherWarnings'], linesToParagraphs(file($thisFile), 4));
 	//Hurricane Statement - Only get most recent
 	
 	foreach($hlsFiles as $thisFile)
@@ -921,66 +919,89 @@ elseif($_GET['type'] == "alertJSON")
 		}
 	}
 	
-	//Weather warnings
+	//Weather warnings (rewritten Nov 2026)
+	//Reads every warning type (BULLETIN, URGENT, Flood Statement, ...) and shows one
+	//if its map outline (LAT...LON) covers this location or, with no outline, if it
+	//names this location's forecast zone. Expired warnings are left out.
 	foreach($wwFiles as $thisFile)
 	{
-		//Parse warning data from file
-		//(Nov 2026: everything reset for each file, so a bulletin with no LAT...LON
-		// or no "* Until" line can't crash PHP 8 or reuse the last file's values)
 		$weatherData = file($thisFile);
-		$messageStart = $messageEnd = 0;
+		if(!$weatherData) continue;
 		$alertType = $issuingOffice = $issueTime = "";
+		$messageStart = $messageEnd = 0;
 		$geoLat = $geoLon = [];
-		unset($expireTime);
+		$zones = [];
+		$expireTime = null;
+		$ugcExpire = null;
+		
+		//Header: the "National Weather Service ..." line; the title is the line above it
 		for($i = 0; $i < count($weatherData); $i++)
 		{
-			//Get Header Information about weather warning, and beginning of message
-			if(stripos($weatherData[$i], "BULLETIN - ") === 0)
+			if(stripos(trim($weatherData[$i]), "National Weather Service") !== 0) continue;
+			$issuingOffice = trim($weatherData[$i]);
+			$issueTime = isset($weatherData[$i + 1]) ? trim($weatherData[$i + 1]) : "";
+			for($k = $i - 1; $k >= 0; $k--) if(trim($weatherData[$k]) != "") { $alertType = trim($weatherData[$k]); break; }
+			if(stripos($alertType, "BULLETIN") === 0 || stripos($alertType, "URGENT") === 0)
 			{
-				$alertType = trim($weatherData[++$i]);
-				$issuingOffice = trim($weatherData[++$i]);
-				$issueTime = trim($weatherData[++$i]);
-				$messageStart = ++$i + 1;
-				continue;
+				//use the headline instead, e.g. "...WINTER STORM WARNING IN EFFECT..."
+				for($k = $i + 2; $k < count($weatherData) && $k < $i + 25; $k++)
+					if(preg_match('/^\.\.\.(.+?)\.\.\.$/', trim($weatherData[$k]), $hl)) { $alertType = ucwords(strtolower(preg_replace('/\s+(REMAINS IN EFFECT|NOW IN EFFECT|IN EFFECT|IS CANCELLED|CANCELLED|WILL EXPIRE|EXPIRES|HAS EXPIRED|ISSUED)\b.*$/i', '', $hl[1]))); break; }
 			}
+			$messageStart = $i + 3;
+			break;
+		}
+		if($messageStart == 0) continue;
+		
+		for($i = $messageStart; $i < count($weatherData); $i++)
+		{
+			$line = trim($weatherData[$i]);
 			
-			if($messageStart == 0 && stripos($weatherData[$i], "Dust Advisory") === 0)
-			{
-				$alertType = trim($weatherData[$i]);
-				$issuingOffice = trim($weatherData[++$i]);
-				$issueTime = trim($weatherData[++$i]);
-				$messageStart = ++$i + 1;
-				continue;
-			}
+			//End of message
+			if(($line == "&&" || $line == "$$") && $messageEnd == 0) $messageEnd = $i - 1;
 			
-			//Get end of message
-			if(trim($weatherData[$i]) == "&&")
+			//Forecast zones / counties (UGC lines), and their expiry ddhhmm
+			if(preg_match('/^[A-Z]{2}[CZ][0-9]{3}[->]/', $line))
 			{
-				$messageEnd = $i - 1;
-				continue;
-			}
-			
-			//Get expiry time
-			if(stripos($weatherData[$i], "* Until") === 0)
-			{
-				//Convert issue time to something PHP can understand
-				if(preg_match("/^(?<time>[0-9]* [A-Z]*)(\s+[A-Z]*\s+)(?<date>.*)$/i", $issueTime, $issueTimeParts))
+				$ugc = $line;
+				while(substr($ugc, -1) != "-" || !preg_match('/-[0-9]{6}-$/', $ugc))
 				{
-					$issueTimeParts['time'] = substr_replace($issueTimeParts['time'], ":", -5, 0);
-					
-					//Convert the expire time to something PHP can understand
-					$expireTimeStr = substr_replace(substr(str_replace("* Until ", "", trim($weatherData[$i])), 0, -1), ":", -9, 0);
-					$parsed = strtotime($expireTimeStr, strtotime($issueTimeParts['date']." ".$issueTimeParts['time']) ?: time());
-					if($parsed !== false) $expireTime = $parsed;
+					if(!isset($weatherData[$i + 1]) || !preg_match('/^[A-Z0-9>-]+$/', trim($weatherData[$i + 1]))) break;
+					$ugc .= trim($weatherData[++$i]);
 				}
+				if(preg_match('/-([0-9]{6})-$/', $ugc, $m) && $ugcExpire === null) $ugcExpire = $m[1];
+				$prefix = "";
+				foreach(explode("-", $ugc) as $part)
+				{
+					if(preg_match('/^([A-Z]{2}[CZ])([0-9]{3})(>([0-9]{3}))?$/', $part, $m))
+					{
+						$prefix = $m[1];
+						$from = intval($m[2]); $to = isset($m[4]) ? intval($m[4]) : $from;
+					}
+					elseif($prefix != "" && preg_match('/^([0-9]{3})(>([0-9]{3}))?$/', $part, $m))
+					{
+						$from = intval($m[1]); $to = isset($m[3]) ? intval($m[3]) : $from;
+					}
+					else continue;
+					for($n = $from; $n <= $to && $n - $from < 1000; $n++) $zones[] = $prefix . sprintf("%03d", $n);
+				}
+				continue;
 			}
 			
-			//Get geofencing of warning
-			if(stripos($weatherData[$i], "LAT...LON") === 0)
+			//"* Until 1100 PM CST." gives the expiry directly
+			if($expireTime === null && stripos($line, "* Until") === 0 &&
+				preg_match("/^(?<time>[0-9]* [A-Z]*)(\s+[A-Z]*\s+)(?<date>.*)$/i", $issueTime, $issueTimeParts))
 			{
-				$nextString = trim(str_replace("LAT...LON", "", $weatherData[$i]));
-				$geoLat = [];
-				$geoLon = [];
+				$issueTimeParts['time'] = substr_replace($issueTimeParts['time'], ":", -5, 0);
+				$expireTimeStr = substr_replace(substr(str_replace("* Until ", "", $line), 0, -1), ":", -9, 0);
+				$base = strtotime($issueTimeParts['date']." ".$issueTimeParts['time']);
+				$parsed = strtotime($expireTimeStr, $base ?: time());
+				if($parsed !== false) $expireTime = $parsed;
+			}
+			
+			//Map outline
+			if(stripos($line, "LAT...LON") === 0)
+			{
+				$nextString = trim(str_replace("LAT...LON", "", $line));
 				while(preg_match("/^[0-9]{4} [0-9]{4,5}/", $nextString))
 				{
 					$cordParts = preg_split("/\s+/", $nextString);
@@ -990,30 +1011,43 @@ elseif($_GET['type'] == "alertJSON")
 						$geoLat[] = $cordParts[$j] / 100;
 						$geoLon[] = -($cordParts[$j + 1] / 100);
 					}
-					
-					//Get next line of geofence (if any)
-					if(!isset($weatherData[$i + 1])) break 2;
+					if(!isset($weatherData[$i + 1])) break;
 					$nextString = trim($weatherData[++$i]);
-					if(stripos($nextString, "TIME...MOT...LOC") === 0 || trim($nextString) == "&&") break 2;
 				}
 			}
 		}
+		if($messageEnd < $messageStart) $messageEnd = count($weatherData) - 1;
 		
-		//Run checks to see if execution should continue
-		if(isset($expireTime) && time() > $expireTime) continue;
-		if($messageStart == 0) continue;
-		if(count($geoLat) > 2 && array_key_exists('lat', $currentSettings[$selectedProfile]) && 
-			array_key_exists('lon', $currentSettings[$selectedProfile]) && 
-			is_numeric($currentSettings[$selectedProfile]['lat']) && is_numeric($currentSettings[$selectedProfile]['lon']) &&
-			!is_in_polygon(count($geoLat) - 1, $geoLon, $geoLat, $currentSettings[$selectedProfile]['lon'], $currentSettings[$selectedProfile]['lat'])) continue;
+		//Expiry from the zone line (ddhhmm UTC) when there's no "* Until"
+		if($expireTime === null && $ugcExpire !== null)
+		{
+			$t = new DateTime("@" . filemtime($thisFile));
+			$day = intval(substr($ugcExpire, 0, 2));
+			$month = intval($t->format('n')) + ($day < intval($t->format('j')) ? 1 : 0);
+			$t->setDate(intval($t->format('Y')), $month, $day);
+			$t->setTime(intval(substr($ugcExpire, 2, 2)), intval(substr($ugcExpire, 4, 2)));
+			$expireTime = $t->getTimestamp();
+		}
+		if($expireTime !== null && time() > $expireTime) continue;
 		
-		//Geolocation and time limits checked out OK; send warning to client
-		$returnData['weatherWarnings'][] = "<b>Alert type: </b>$alertType<br />" .
-			"<b>Issued By: </b>$issuingOffice<br />" .
-			"<b>Issue Time: </b>$issueTime<br />" .
+		//Does it cover this location?
+		$here = $currentSettings[$selectedProfile];
+		if(count($geoLat) > 2 && isset($here['lat'], $here['lon']) && is_numeric($here['lat']) && is_numeric($here['lon']))
+		{
+			if(!is_in_polygon(count($geoLat) - 1, $geoLon, $geoLat, $here['lon'], $here['lat'])) continue;
+		}
+		elseif(count(preg_grep('/^[A-Z]{2}Z/', $zones)) > 0 && !empty($here['wxZone']))
+		{
+			if(!in_array($here['wxZone'], $zones)) continue;
+		}
+		
+		$returnData['weatherWarnings'][] = "<b>Alert type: </b>" . htmlspecialchars($alertType) . "<br />" .
+			"<b>Issued By: </b>" . htmlspecialchars($issuingOffice) . "<br />" .
+			"<b>Issue Time: </b>" . htmlspecialchars($issueTime) . "<br />" .
 			linesToParagraphs(array_slice($weatherData, $messageStart, $messageEnd - $messageStart + 1), 0)[0];
 	}
 	
+
 	//Special Weather Statements
 	foreach($spsFiles as $thisFile)
 	{
