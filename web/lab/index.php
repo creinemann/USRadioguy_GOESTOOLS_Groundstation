@@ -39,6 +39,7 @@ $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES); };
 			<a href="#/weather" data-route="weather">Weather</a>
 			<a href="#/space" data-route="space">Space weather</a>
 			<a href="#/receivers" data-route="receivers">Receivers</a>
+			<a href="#/align" data-route="align">Dish alignment</a>
 			<a href="#/settings" data-route="settings">Settings</a>
 			<a href="#/credits" data-route="credits">Credits</a>
 		</nav>

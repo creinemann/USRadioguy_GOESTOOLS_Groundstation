@@ -902,9 +902,160 @@ function renderCredits()
 	});
 }
 
+// ------------------------------------------------------------------ DISH ALIGNMENT (Nov 2026)
+// Live goesrecv numbers from ../align.php (Server-Sent Events, 5 a second), laid out for
+// pointing a dish: big quality gauge, peak hold, rising/falling, optional tone.
+var pageCleanup = [];
+function alignQuality(r)
+{
+	// Viterbi errors per packet -> 0-100 %: about 100 or less is excellent, 1100+ is no usable signal
+	if (!r || !r.packets || r.vit == null) return 0;
+	return Math.max(0, Math.min(100, (1100 - r.vit) / 10));
+}
+function renderAlign(which)
+{
+	if (!RECEIVERS.length) { main.innerHTML = '<p class="empty">No receivers are set up for this station.</p>'; return; }
+	var rx = RECEIVERS.find(function (r) { return r.id == which; }) || RECEIVERS[0];
+	main.innerHTML =
+	'<div class="al">' +
+	'<header class="al-head"><div><h1 class="display">Dish alignment</h1><p class="al-sub">Live from goesrecv · updates 5 times a second</p></div>' +
+	'<div class="al-seg">' + RECEIVERS.map(function (r) { return '<a href="#/align/' + enc(r.id) + '"' + (r.id == rx.id ? ' class="on"' : '') + '>' + esc(r.sat || r.id) + ' Pi</a>'; }).join('') + '</div></header>' +
+	'<div class="al-grid">' +
+	'<section class="al-card al-hero"><div class="al-lock" id="alLock"><i></i><span>CONNECTING</span></div>' +
+	'<div class="al-gauge"><svg viewBox="0 0 400 344"><defs><linearGradient id="alG" x1="0" x2="1"><stop offset="0" stop-color="#F07A8A"/><stop offset=".5" stop-color="#F0B35A"/><stop offset="1" stop-color="#5FD3C6"/></linearGradient></defs>' +
+	'<path id="alTrk" fill="none" stroke="rgba(134,168,255,.12)" stroke-width="22" stroke-linecap="round"/>' +
+	'<path id="alVal" fill="none" stroke="url(#alG)" stroke-width="22" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>' +
+	'<g id="alTicks" stroke="rgba(230,232,242,.35)" stroke-width="2"></g><g id="alPeak"></g></svg>' +
+	'<div class="al-read"><div class="al-big"><span id="alNum">–</span><small>%</small></div><div class="al-cap">Signal quality</div>' +
+	'<div class="al-delta" id="alDelta">&nbsp;</div><div class="al-peakrow" id="alPeakTxt">&nbsp;</div></div></div>' +
+	'<div class="al-hint">Turn the dish slowly. When the number falls after the peak, ease back to the gold marker.</div>' +
+	'<div class="al-btns"><button class="al-btn" id="alTone">&#128264; Tone off</button><button class="al-btn" id="alReset">&#8634; Reset peak</button><button class="al-btn" id="alWake">&#9788; Keep screen on</button></div></section>' +
+	'<div class="al-side"><section class="al-card"><h3><span>Receiver</span><span>' + esc(rx.sat || rx.id) + ' · 1694.1 MHz</span></h3>' +
+	'<div class="al-tiles">' +
+	'<div class="al-tile"><div class="k">Viterbi errors</div><div class="v"><span id="alVit">–</span> <small>bits/packet</small></div><div class="bar"><i id="alVitBar"></i></div></div>' +
+	'<div class="al-tile"><div class="k">Reed-Solomon fixes</div><div class="v"><span id="alRs">–</span> <small>per packet</small></div><div class="bar"><i id="alRsBar"></i></div></div>' +
+	'<div class="al-tile"><div class="k">Packets good</div><div class="v"><span id="alOk">–</span><small>%</small></div><div class="bar"><i id="alOkBar"></i></div></div>' +
+	'<div class="al-tile"><div class="k">Frequency offset</div><div class="v"><span id="alFreq">–</span> <small>Hz</small></div><div class="bar"><i id="alFreqBar" class="blue"></i></div></div>' +
+	'</div><div class="al-foot" id="alFoot">&nbsp;</div></section>' +
+	'<section class="al-card"><h3><span>Last 2 minutes</span><span class="gold" id="alTrendPeak"></span></h3>' +
+	'<svg class="al-spark" id="alSpark" viewBox="0 0 600 150" preserveAspectRatio="none"><defs><linearGradient id="alF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(95,211,198,.35)"/><stop offset="1" stop-color="rgba(95,211,198,0)"/></linearGradient></defs>' +
+	'<line id="alSpPeak" x1="0" x2="600" stroke="#F0B35A" stroke-dasharray="6 6" stroke-width="2" style="display:none"/><path id="alSpA" fill="url(#alF)"/><path id="alSpL" fill="none" stroke="#5FD3C6" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>' +
+	'<div class="al-foot al-ends"><span>2 min ago</span><span>now</span></div></section></div></div>' +
+	'<p class="caption" style="margin-top:18px">Signal quality is worked out from goesrecv’s Viterbi error count: about 100 errors a packet or fewer reads 100%, 1,100 or more reads 0%. <a href="#/receivers">Receiver details</a></p></div>';
+
+	// gauge geometry: a 270-degree arc
+	var cx = 200, cy = 196, R = 160, a0 = Math.PI * 0.75, span = Math.PI * 1.5;
+	function pt(f, r) { var a = a0 + span * f; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; }
+	var s0 = pt(0, R), s1 = pt(1, R), arc = 'M ' + s0[0] + ' ' + s0[1] + ' A ' + R + ' ' + R + ' 0 1 1 ' + s1[0] + ' ' + s1[1];
+	document.getElementById('alTrk').setAttribute('d', arc); document.getElementById('alVal').setAttribute('d', arc);
+	var tk = ''; for (var i = 0; i <= 10; i++) { var a = pt(i / 10, 140), b = pt(i / 10, 128); tk += '<line x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/>'; }
+	document.getElementById('alTicks').innerHTML = tk;
+
+	var $ = function (id) { return document.getElementById(id); };
+	var ema = null, peak = null, peakAt = 0, hist = [], last = null, live = false, es = null, poll = null, tone = null, wake = null;
+
+	function setPeak(q)
+	{
+		var g = $('alPeak'); if (!g) return;
+		if (q == null) { g.innerHTML = ''; return; }
+		var p = pt(q / 100, 186), i = pt(q / 100, 134);
+		g.innerHTML = '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + i[0] + '" y2="' + i[1] + '" stroke="#F0B35A" stroke-width="5" stroke-linecap="round"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="7" fill="#F0B35A"/>';
+	}
+	function bar(id, pct, cls) { var b = $(id); if (!b) return; b.style.width = Math.max(0, Math.min(100, pct)) + '%'; b.className = cls || ''; }
+	function update(r)
+	{
+		if (!$('alNum')) return;
+		last = r;
+		var q = alignQuality(r);
+		ema = ema == null ? q : ema + 0.35 * (q - ema);
+		var now = Date.now();
+		hist.push([now, ema]); while (hist.length && hist[0][0] < now - 120000) hist.shift();
+		if (r.locked && (peak == null || ema > peak)) { peak = ema; peakAt = now; setPeak(peak); }
+
+		var lock = $('alLock');
+		lock.className = 'al-lock ' + (!r.online ? 'off' : r.locked ? '' : 'bad');
+		lock.querySelector('span').textContent = !r.online ? 'NO CONNECTION' : r.locked ? 'LOCKED' : 'NO LOCK';
+		$('alNum').textContent = Math.round(ema);
+		$('alVal').setAttribute('stroke-dasharray', ema.toFixed(1) + ' 100');
+
+		// rising / falling: compare with about 1.5 s ago
+		var past = hist.find(function (h) { return h[0] >= now - 1600; }), d = past ? ema - past[1] : 0, dl = $('alDelta');
+		if (!r.locked) { dl.textContent = 'Searching for the signal'; dl.className = 'al-delta warn'; }
+		else if (d > 1.5) { dl.innerHTML = '&#9650; rising, keep going'; dl.className = 'al-delta up'; }
+		else if (d < -1.5) { dl.innerHTML = '&#9660; falling' + (peak != null && ema < peak - 3 ? ', ease back toward the peak' : ''); dl.className = 'al-delta down'; }
+		else { dl.textContent = 'steady'; dl.className = 'al-delta'; }
+		$('alPeakTxt').innerHTML = peak != null ? 'Peak <b>' + Math.round(peak) + '%</b> · ' + Math.round((now - peakAt) / 1000) + ' s ago' : '&nbsp;';
+
+		$('alVit').textContent = fmt(r.vit); bar('alVitBar', r.vit != null ? r.vit / 12 : 0, r.vit != null && r.vit > 600 ? 'bad' : r.vit != null && r.vit > 300 ? 'warn' : '');
+		$('alRs').textContent = r.rs != null ? fmt(r.rs, 1) : '–'; bar('alRsBar', r.rs != null ? r.rs * 10 : 0, r.rs > 4 ? 'warn' : '');
+		$('alOk').textContent = r.packets ? fmt(r.okPct, 1) : '–'; bar('alOkBar', r.okPct || 0, r.okPct < 95 ? 'warn' : '');
+		$('alFreq').textContent = r.freq != null ? (r.freq > 0 ? '+' : '') + fmt(r.freq) : '–'; bar('alFreqBar', r.freq != null ? 50 + r.freq / 40 : 0, 'blue');
+		$('alFoot').textContent = (r.gain != null ? 'Gain ' + fmt(r.gain, 1) + ' dB · ' : '') + fmt(r.pps) + ' packets a second · ' + (live ? 'live' : 'checking every second');
+		if (tone) tone.set(r.locked ? ema : 0);
+	}
+	function drawTrend()
+	{
+		var svg = $('alSpark'); if (!svg || hist.length < 2) return;
+		var now = Date.now(), pts = hist.map(function (h) { return [(600 * (1 - (now - h[0]) / 120000)).toFixed(1), (150 - h[1] * 1.45).toFixed(1)]; });
+		var d = 'M' + pts.map(function (p) { return p.join(' '); }).join(' L');
+		$('alSpL').setAttribute('d', d); $('alSpA').setAttribute('d', d + ' L' + pts[pts.length - 1][0] + ' 150 L' + pts[0][0] + ' 150Z');
+		var pl = $('alSpPeak');
+		if (peak != null) { var y = 150 - peak * 1.45; pl.setAttribute('y1', y); pl.setAttribute('y2', y); pl.style.display = ''; $('alTrendPeak').textContent = '— peak ' + Math.round(peak) + '%'; }
+		else { pl.style.display = 'none'; $('alTrendPeak').textContent = ''; }
+	}
+
+	// live feed, with a once-a-second fallback if streaming is blocked
+	var url = '../align.php?st=' + encodeURIComponent(rx.id);
+	function startPoll() { if (poll) return; live = false; poll = setInterval(function () { getJSON(url + '&once=1').then(update).catch(function () { update({ online: false, packets: 0 }); }); }, 1000); }
+	if (window.EventSource)
+	{
+		es = new EventSource(url);
+		var got = false;
+		es.onmessage = function (e) { got = true; live = true; try { update(JSON.parse(e.data)); } catch (x) {} };
+		setTimeout(function () { if (!got && $('alNum')) { if (es) es.close(); es = null; startPoll(); } }, 4000);
+	}
+	else startPoll();
+	var tt = setInterval(drawTrend, 500); timers.push(tt);
+
+	// tone: short beeps whose pitch rises with the signal
+	$('alTone').onclick = function ()
+	{
+		if (tone) { tone.stop(); tone = null; this.innerHTML = '&#128264; Tone off'; this.classList.remove('acc'); return; }
+		var AC = window.AudioContext || window.webkitAudioContext; if (!AC) { this.textContent = 'No sound on this browser'; return; }
+		var ctx = new AC(), q = 0, alive = true;
+		function beep()
+		{
+			if (!alive) return;
+			if (q > 0)
+			{
+				var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+				o.type = 'sine'; o.frequency.value = 300 + q * 9;
+				g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+				o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.14);
+			}
+			setTimeout(beep, q > 0 ? 650 - q * 5 : 400);
+		}
+		tone = { set: function (v) { q = v; }, stop: function () { alive = false; ctx.close(); } };
+		tone.set(last && last.locked ? ema : 0); beep();
+		this.innerHTML = '&#128266; Tone on'; this.classList.add('acc');
+	};
+	$('alReset').onclick = function () { peak = null; setPeak(null); $('alPeakTxt').innerHTML = '&nbsp;'; };
+	$('alWake').onclick = function ()
+	{
+		var btn = this;
+		if (wake) { wake.release(); wake = null; btn.innerHTML = '&#9788; Keep screen on'; btn.classList.remove('acc'); return; }
+		if (!('wakeLock' in navigator)) { btn.textContent = 'Not available here'; btn.title = 'Phones only allow this on a secure (https) address'; return; }
+		navigator.wakeLock.request('screen').then(function (w) { wake = w; btn.innerHTML = '&#9788; Screen stays on'; btn.classList.add('acc'); w.addEventListener('release', function () { if (wake === w) { wake = null; btn.innerHTML = '&#9788; Keep screen on'; btn.classList.remove('acc'); } }); })
+			.catch(function () { btn.textContent = 'Not allowed right now'; });
+	};
+
+	pageCleanup.push(function () { if (es) es.close(); if (poll) clearInterval(poll); if (tone) tone.stop(); if (wake) wake.release(); });
+}
+
 function route()
 {
 	timers.forEach(clearInterval); timers = [];
+	pageCleanup.forEach(function (f) { try { f(); } catch (e) {} }); pageCleanup = [];
 	var parts = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
 	var page = parts[0] || 'overview';
 	document.querySelectorAll('.nav a').forEach(function (a) { a.toggleAttribute('aria-current', a.dataset.route == page); if (a.dataset.route == page) a.setAttribute('aria-current', 'page'); });
@@ -914,10 +1065,11 @@ function route()
 	else if (page == 'weather') renderWeather();
 	else if (page == 'space') renderSpace();
 	else if (page == 'receivers') renderReceivers();
+	else if (page == 'align') renderAlign(parts[1]);
 	else if (page == 'settings') renderSettings();
 	else if (page == 'credits') renderCredits();
 	else renderOverview();
-	document.title = (page == 'overview' ? '' : (page == 'emwin' ? 'EMWIN' : page == 'settings' ? 'Local settings' : page.charAt(0).toUpperCase() + page.slice(1)) + ', ') + 'USradioguy ground station';
+	document.title = (page == 'overview' ? '' : (page == 'emwin' ? 'EMWIN' : page == 'settings' ? 'Local settings' : page == 'align' ? 'Dish alignment' : page.charAt(0).toUpperCase() + page.slice(1)) + ', ') + 'USradioguy ground station';
 }
 
 getJSON(API.preload).then(function (c) { config = c; route(); window.addEventListener('hashchange', route); })

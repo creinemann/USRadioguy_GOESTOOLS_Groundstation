@@ -76,6 +76,10 @@ the software. — Carl*
 - **Active fires from the internet** (optional): NASA FIRMS fire
   detections from the last 24 hours, drawn twice a day on the Night LUT
   full disk of GOES-19, GOES-18 and Himawari-9 (USRG_ActiveFires).
+- **Dish alignment** page in the Earth Lab: a big live signal-quality gauge
+  (5 updates a second, straight from goesrecv), peak hold, rising/falling,
+  an optional tone that rises with the signal, and a phone-friendly layout
+  for use out at the dish.
 - **Ground Station HUD:** live goesrecv signal quality (Viterbi errors,
   packets per second, gain, frequency) plus the Pi's CPU, temperature,
   memory and disk.
