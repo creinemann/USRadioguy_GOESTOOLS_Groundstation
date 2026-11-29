@@ -906,9 +906,9 @@ elseif($_GET['type'] == "alertJSON")
 			$thisLine = trim($hurricaneStatementLine);
 			if($thisLine != "" && is_numeric($thisLine[0]))
 			{
-				preg_match("/^(?<time>[0-9]* [A-Z]*)(\s+[A-Z]*\s+)(?<date>.*)$/i", trim($thisLine), $issueTimeParts);
+				if(!preg_match("/^(?<time>[0-9]* [A-Z]*)(\s+[A-Z]*\s+)(?<date>.*)$/i", trim($thisLine), $issueTimeParts)) continue;
 				$issueTimeParts['time'] = substr_replace($issueTimeParts['time'], ":", -5, 0);
-				$thisHurricaneMessageTime = strtotime($issueTimeParts['date']." ".$issueTimeParts['time']);
+				$thisHurricaneMessageTime = strtotime($issueTimeParts['date']." ".$issueTimeParts['time']) ?: 0;
 				
 				if($thisHurricaneMessageTime > $latestHurricaneMessage)
 				{
@@ -925,8 +925,13 @@ elseif($_GET['type'] == "alertJSON")
 	foreach($wwFiles as $thisFile)
 	{
 		//Parse warning data from file
+		//(Nov 2026: everything reset for each file, so a bulletin with no LAT...LON
+		// or no "* Until" line can't crash PHP 8 or reuse the last file's values)
 		$weatherData = file($thisFile);
 		$messageStart = $messageEnd = 0;
+		$alertType = $issuingOffice = $issueTime = "";
+		$geoLat = $geoLon = [];
+		unset($expireTime);
 		for($i = 0; $i < count($weatherData); $i++)
 		{
 			//Get Header Information about weather warning, and beginning of message
@@ -959,12 +964,15 @@ elseif($_GET['type'] == "alertJSON")
 			if(stripos($weatherData[$i], "* Until") === 0)
 			{
 				//Convert issue time to something PHP can understand
-				preg_match("/^(?<time>[0-9]* [A-Z]*)(\s+[A-Z]*\s+)(?<date>.*)$/i", $issueTime, $issueTimeParts);
-				$issueTimeParts['time'] = substr_replace($issueTimeParts['time'], ":", -5, 0);
-				
-				//Convert the expire time to something PHP can understand
-				$expireTimeStr = substr_replace(substr(str_replace("* Until ", "", trim($weatherData[$i])), 0, -1), ":", -9, 0);
-				$expireTime = strtotime($expireTimeStr, strtotime($issueTimeParts['date']." ".$issueTimeParts['time']));
+				if(preg_match("/^(?<time>[0-9]* [A-Z]*)(\s+[A-Z]*\s+)(?<date>.*)$/i", $issueTime, $issueTimeParts))
+				{
+					$issueTimeParts['time'] = substr_replace($issueTimeParts['time'], ":", -5, 0);
+					
+					//Convert the expire time to something PHP can understand
+					$expireTimeStr = substr_replace(substr(str_replace("* Until ", "", trim($weatherData[$i])), 0, -1), ":", -9, 0);
+					$parsed = strtotime($expireTimeStr, strtotime($issueTimeParts['date']." ".$issueTimeParts['time']) ?: time());
+					if($parsed !== false) $expireTime = $parsed;
+				}
 			}
 			
 			//Get geofencing of warning
@@ -975,14 +983,16 @@ elseif($_GET['type'] == "alertJSON")
 				$geoLon = [];
 				while(preg_match("/^[0-9]{4} [0-9]{4,5}/", $nextString))
 				{
-					$cordParts = explode(" ", $nextString);
-					for($j = 0; $j < count($cordParts); $j++)
+					$cordParts = preg_split("/\s+/", $nextString);
+					for($j = 0; $j + 1 < count($cordParts); $j += 2)
 					{
+						if(!is_numeric($cordParts[$j]) || !is_numeric($cordParts[$j + 1])) break;
 						$geoLat[] = $cordParts[$j] / 100;
-						$geoLon[] = -($cordParts[++$j] / 100);
+						$geoLon[] = -($cordParts[$j + 1] / 100);
 					}
 					
 					//Get next line of geofence (if any)
+					if(!isset($weatherData[$i + 1])) break 2;
 					$nextString = trim($weatherData[++$i]);
 					if(stripos($nextString, "TIME...MOT...LOC") === 0 || trim($nextString) == "&&") break 2;
 				}
@@ -991,8 +1001,10 @@ elseif($_GET['type'] == "alertJSON")
 		
 		//Run checks to see if execution should continue
 		if(isset($expireTime) && time() > $expireTime) continue;
-		if(array_key_exists('lat', $currentSettings[$selectedProfile]) && 
+		if($messageStart == 0) continue;
+		if(count($geoLat) > 2 && array_key_exists('lat', $currentSettings[$selectedProfile]) && 
 			array_key_exists('lon', $currentSettings[$selectedProfile]) && 
+			is_numeric($currentSettings[$selectedProfile]['lat']) && is_numeric($currentSettings[$selectedProfile]['lon']) &&
 			!is_in_polygon(count($geoLat) - 1, $geoLon, $geoLat, $currentSettings[$selectedProfile]['lon'], $currentSettings[$selectedProfile]['lat'])) continue;
 		
 		//Geolocation and time limits checked out OK; send warning to client
@@ -1025,9 +1037,17 @@ elseif($_GET['type'] == "alertJSON")
 			if($messageStart == 0 && $issueTime != "" && $expireTime == -1 && preg_match("/([0-9]{6})-$/", trim($weatherData[$i]), $expireTimeStr))
 			{
 				//Get Issue Date
-				preg_match("/^(?<time>[0-9]* [A-Z]*)(?<timezone>\s+[A-Z]*\s+)(?<date>.*)$/i", $issueTime, $timeParts);
-				$timeParts['time'] = substr_replace($timeParts['time'], ":", -5, 0);
-				$timestampFormatter = new DateTime($timeParts['date'] . ' ' . $timeParts['time'], new DateTimeZone(trim($timeParts['timezone'])));
+				//(Nov 2026: a time zone PHP doesn't know, e.g. ChST, used to stop the whole page)
+				try
+				{
+					if(!preg_match("/^(?<time>[0-9]* [A-Z]*)(?<timezone>\s+[A-Z]*\s+)(?<date>.*)$/i", $issueTime, $timeParts)) throw new Exception("issue time");
+					$timeParts['time'] = substr_replace($timeParts['time'], ":", -5, 0);
+					$timestampFormatter = new DateTime($timeParts['date'] . ' ' . $timeParts['time'], new DateTimeZone(trim($timeParts['timezone'])));
+				}
+				catch(Exception $e)
+				{
+					$timestampFormatter = new DateTime("@" . filemtime($thisFile));
+				}
 				$timestampFormatter->setTimezone(new DateTimeZone("UTC"));
 				
 				//Based on issue date, get expire date
@@ -1060,12 +1080,14 @@ elseif($_GET['type'] == "alertJSON")
 				$nextString = trim(str_replace("LAT...LON", "", $weatherData[$i]));
 				while(preg_match("/^[0-9]{4} [0-9]{4,5}/", $nextString))
 				{
-					$cordParts = explode(" ", $nextString);
-					for($j = 0; $j < count($cordParts); $j++)
+					$cordParts = preg_split("/\s+/", $nextString);
+					for($j = 0; $j + 1 < count($cordParts); $j += 2)
 					{
+						if(!is_numeric($cordParts[$j]) || !is_numeric($cordParts[$j + 1])) break;
 						$geoLat[] = $cordParts[$j] / 100;
-						$geoLon[] = -($cordParts[++$j] / 100);
+						$geoLon[] = -($cordParts[$j + 1] / 100);
 					}
+					if(!isset($weatherData[$i + 1])) break;
 					$nextString = trim($weatherData[++$i]);
 				}
 				continue;
@@ -1079,9 +1101,9 @@ elseif($_GET['type'] == "alertJSON")
 			}
 		}
 		
-		if($messageStart == 0 || $messageEnd == 0 || time() > $expireTime || (count($geoLat) > 0 &&
+		if($messageStart == 0 || $messageEnd == 0 || time() > $expireTime || (count($geoLat) > 2 &&
 			array_key_exists('lat', $currentSettings[$selectedProfile]) && array_key_exists('lon',
-			$currentSettings[$selectedProfile]) && !is_in_polygon(count($geoLat) - 1, $geoLon, $geoLat,
+			$currentSettings[$selectedProfile]) && is_numeric($currentSettings[$selectedProfile]['lat']) && !is_in_polygon(count($geoLat) - 1, $geoLon, $geoLat,
 			$currentSettings[$selectedProfile]['lon'], $currentSettings[$selectedProfile]['lat']))) continue;
 			
 		//If we got here, the SPS is valid. Display it
