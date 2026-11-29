@@ -464,3 +464,13 @@ body { overflow-x: clip; }
 .al-foot { color: var(--graphite); font-size: 13px; margin-top: 8px; }
 .al-ends { display: flex; justify-content: space-between; }
 .al-spark { width: 100%; height: 150px; display: block; }
+
+/* small signal gauge on each receiver (Nov 2026) */
+.rx-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.rx-gauge { flex: 0 0 auto; width: 112px; display: block; text-decoration: none; border-radius: 12px; }
+.rx-gauge:hover, .rx-gauge:focus-visible { background: rgba(134, 168, 255, .06); }
+.rx-gauge svg { width: 100%; height: auto; display: block; overflow: visible; }
+.rx-gauge .v { transition: stroke-dasharray .6s ease; }
+.rx-gauge text { font: 600 22px var(--sans); fill: var(--starlight); letter-spacing: -.02em; }
+.rx-gauge text.dim { fill: var(--graphite); }
+.rx-gauge text.s { font: 500 10px var(--sans); fill: var(--graphite); letter-spacing: .08em; text-transform: uppercase; }

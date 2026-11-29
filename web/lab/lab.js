@@ -731,12 +731,35 @@ function renderSpace(bust)
 }
 
 // ------------------------------------------------------------------ RECEIVERS
+// small signal-quality gauge for each receiver (same scale as Dish alignment); taps open Dish alignment
+function rxGaugeArc()
+{
+	var cx = 60, cy = 58, R = 46, a0 = Math.PI * 0.75, span = Math.PI * 1.5;
+	var p = function (f) { var a = a0 + span * f; return (cx + R * Math.cos(a)).toFixed(2) + ' ' + (cy + R * Math.sin(a)).toFixed(2); };
+	return 'M ' + p(0) + ' A ' + R + ' ' + R + ' 0 1 1 ' + p(1);
+}
+function rxGaugeHTML(id)
+{
+	var arc = rxGaugeArc();
+	return '<a class="rx-gauge" href="#/align/' + enc(id) + '" title="Open Dish alignment" aria-label="Signal quality, open Dish alignment">' +
+		'<svg viewBox="0 0 120 104"><defs><linearGradient id="rxG_' + id + '" x1="0" x2="1"><stop offset="0" stop-color="#F07A8A"/><stop offset=".5" stop-color="#F0B35A"/><stop offset="1" stop-color="#5FD3C6"/></linearGradient></defs>' +
+		'<path d="' + arc + '" fill="none" stroke="rgba(134,168,255,.14)" stroke-width="9" stroke-linecap="round"/>' +
+		'<path id="rxGv_' + id + '" class="v" d="' + arc + '" fill="none" stroke="url(#rxG_' + id + ')" stroke-width="9" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>' +
+		'<text id="rxGn_' + id + '" x="60" y="64" text-anchor="middle">–</text><text x="60" y="80" text-anchor="middle" class="s">signal</text></svg></a>';
+}
+function rxGaugeSet(id, q, cls)
+{
+	var v = document.getElementById('rxGv_' + id), n = document.getElementById('rxGn_' + id); if (!v || !n) return;
+	v.setAttribute('stroke-dasharray', q.toFixed(1) + ' 100');
+	n.textContent = cls == 'ok' ? Math.round(q) + '%' : (cls == 'bad' ? 'off' : '0%');
+	n.setAttribute('class', cls == 'ok' ? '' : 'dim');
+}
 function renderReceivers()
 {
 	main.innerHTML =
 	'<header class="page-head"><h1 class="display">Receivers</h1><p class="lede">Two Raspberry Pi receivers decode the HRIT downlinks with goestools. Viterbi is the number of bit errors corrected in each packet, so lower means a cleaner signal.</p></header>' +
 	'<div class="receivers">' + RECEIVERS.map(function (r) {
-		return '<section><h2 class="h2">' + esc(r.sat) + '</h2><p class="caption" style="margin:0" id="rxState_' + r.id + '">' + esc(r.where) + '</p>' +
+		return '<section><div class="rx-top"><div><h2 class="h2">' + esc(r.sat) + '</h2><p class="caption" style="margin:0" id="rxState_' + r.id + '">' + esc(r.where) + '</p></div>' + rxGaugeHTML(r.id) + '</div>' +
 			'<div class="big-readings"><div><span>Viterbi per packet</span><b id="rxVit_' + r.id + '">–</b></div><div><span>Packets a second</span><b id="rxPps_' + r.id + '">–</b></div><div><span>Packets good</span><b id="rxOk_' + r.id + '">–</b></div></div>' +
 			'<p class="muted" style="margin:0 0 4px;font-size:13px">Viterbi, last hour</p><svg class="spark" id="rxSpark_' + r.id + '" viewBox="0 0 100 40" preserveAspectRatio="none"><path class="a"/><path class="l"/></svg>' +
 			'<dl class="facts" id="rxPi_' + r.id + '"></dl></section>';
@@ -755,6 +778,7 @@ function renderReceivers()
 				document.getElementById('rxVit_' + r.id).textContent = fmt(d.viterbiAvg);
 				document.getElementById('rxPps_' + r.id).textContent = fmt(d.packetsPerSec);
 				document.getElementById('rxOk_' + r.id).textContent = d.okPercent != null ? fmt(d.okPercent, 1) + '%' : '–';
+				rxGaugeSet(r.id, d.packets > 0 && d.viterbiAvg != null ? Math.max(0, Math.min(100, (1100 - d.viterbiAvg) / 10)) : 0, st.cls);
 			}).catch(function () {});
 		});
 	});
