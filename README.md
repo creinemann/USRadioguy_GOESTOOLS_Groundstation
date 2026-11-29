@@ -287,6 +287,15 @@ up to 30 minutes after that, so many stations don't all download from
 NASA at once. The download itself takes only seconds. To run it by hand:
 `sudo systemctl start groundstation-fires.service`.
 
+Already running goestools without this installer? Add only the active
+fires with:
+```bash
+git clone https://github.com/creinemann/USRadioguy_GOESTOOLS_Groundstation.git ~/groundstation
+bash ~/groundstation/scripts/setup-fires-only.sh
+```
+It finds your imagery folder, sets up the twice-a-day download, and on a
+GOES-18 station adds the Himawari-9 Night LUT to goesproc.
+
 ### Space Weather pages (optional, for GRB stations)
 GOES HRIT doesn't carry Sun imagery, but a **GRB** station does. If
 you have a folder of SDO/SUVI images (yours, or one shared from a GRB
@@ -338,6 +347,7 @@ scripts/
   cleanup-imagery.sh        deletes old imagery
   active-fires.py           USRG_ActiveFires: NASA FIRMS fires on the Night LUT full disk
   add-geofusion.py          adds USRG_GeoFusion to a kept goesproc config
+  setup-fires-only.sh       adds USRG_ActiveFires to a Pi without this installer
 systemd/                    service and timer units (filled in by install.sh)
 templates/vitality/         product catalog the site config is built from
 windows/                    Windows scripts: video loops, cleanup, copy imagery from the Pis
