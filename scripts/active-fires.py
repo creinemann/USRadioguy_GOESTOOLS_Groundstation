@@ -176,10 +176,20 @@ def draw(base, sat, fires, updated, out_root):
     f1, f2 = font(max(int(70 * w / 5424), 16)), font(max(int(50 * w / 5424), 12))
     x0, y0 = int(90 * w / 5424), h - int(270 * w / 5424)
     dot = int(44 * w / 5424)
+    # dark band behind the caption, so it reads on any background (white space in Himawari infrared)
+    line2 = "NASA FIRMS: NOAA-20 and NOAA-21 VIIRS, updated " + updated
+    tw = max(d.textlength("Active fires, last 24 hours", font=f1) if hasattr(d, "textlength") else f1.getsize("Active fires, last 24 hours")[0],
+             d.textlength(line2, font=f2) if hasattr(d, "textlength") else f2.getsize(line2)[0])
+    pad = int(30 * w / 5424) + 4
+    band = Image.new("L", im.size, 0)
+    ImageDraw.Draw(band).rectangle([x0 - pad, y0 - pad, x0 + int(70 * w / 5424) + tw + pad,
+                                    y0 + int(95 * w / 5424) + int(60 * w / 5424) + pad], fill=170)
+    im.paste((0, 0, 0), mask=band)
+    del band
+    d = ImageDraw.Draw(im)
     d.ellipse([x0, y0 + dot // 3, x0 + dot, y0 + dot // 3 + dot], fill=(255, 120, 20))
     d.text((x0 + int(70 * w / 5424), y0), "Active fires, last 24 hours", font=f1, fill=(255, 255, 255))
-    d.text((x0 + int(70 * w / 5424), y0 + int(95 * w / 5424)),
-           "NASA FIRMS: NOAA-20 and NOAA-21 VIIRS, updated " + updated, font=f2, fill=(215, 215, 215))
+    d.text((x0 + int(70 * w / 5424), y0 + int(95 * w / 5424)), line2, font=f2, fill=(215, 215, 215))
     stamp = STAMP.search(os.path.basename(base)).group(1)
     day = "{}-{}-{}".format(stamp[:4], stamp[4:6], stamp[6:8])
     out_dir = os.path.join(out_root, sat["key"], OUT, day)
