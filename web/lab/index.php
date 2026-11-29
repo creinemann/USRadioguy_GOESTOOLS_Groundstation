@@ -17,6 +17,13 @@ $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES); };
 	<meta name="theme-color" content="#070A14">
 	<title><?php echo $h($station['name']); ?></title>
 	<link rel="icon" href="../favicon.ico">
+	<!-- installable as its own app (Nov 2026) -->
+	<link rel="manifest" href="manifest.php" crossorigin="use-credentials">
+	<link rel="apple-touch-icon" href="icons/lab-apple-touch-icon.png">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+	<meta name="apple-mobile-web-app-title" content="Earth Lab">
 	<link rel="stylesheet" href="lab.css?v=<?php echo $v('lab.css'); ?>">
 </head>
 <body>
