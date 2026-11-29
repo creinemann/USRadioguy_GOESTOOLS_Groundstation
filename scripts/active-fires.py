@@ -28,7 +28,8 @@ from datetime import datetime, timezone
 try:
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
 except ImportError:
-    sys.exit("active-fires: Python Imaging Library missing - run: sudo apt install python3-pil")
+    sys.exit("active-fires: Python Imaging Library missing - run: sudo apt install python3-pil"
+             "  (on old Raspberry Pi OS: python3 -m pip install --user 'pillow<10')")
 
 FIRMS = "https://firms.modaps.eosdis.nasa.gov/data/active_fire/"
 SOURCES = [("NOAA-20", FIRMS + "noaa-20-viirs-c2/csv/J1_VIIRS_C2_Global_24h.csv"),
@@ -46,7 +47,7 @@ SATS = [
     dict(key="goes18", name="GOES-18", lon=-137.0, res=0.303688 / 5424, ref=5424,
          base=["goes18/fd/CUSTOMLUT_NIGHT", "goes18/fd/ch13NOMAP", "goes18/fd/ch13"], prefix="GOES18"),
     dict(key="himawari9", name="Himawari-9", lon=139.95, res=1.4000e-4, ref=2200,
-         base=["himawari9/fd/NIGHTLUT", "himawari9/fd/ir"], prefix="Himawari9"),
+         base=["himawari9/fd/NIGHTLUT", "himawari9/fd/ir", "himawari9/fd|_IR_"], prefix="Himawari9"),
 ]
 OUT = "fd/USRG_ActiveFires"
 STAMP = re.compile(r"(\d{8}T\d{6}Z)")
@@ -115,8 +116,9 @@ def project(lat, lon, lon0, res, w, h):
 def newest_base(data, sat, max_age_h):
     """Newest image of the first base product that has one recent enough."""
     for rel in sat["base"]:
+        rel, _, must = rel.partition("|")        # "folder|_IR_": only files with _IR_ in the name
         files = glob.glob(os.path.join(data, rel, "*", "*.jpg")) + glob.glob(os.path.join(data, rel, "*.jpg"))
-        files = [f for f in files if STAMP.search(os.path.basename(f))]
+        files = [f for f in files if STAMP.search(os.path.basename(f)) and must in os.path.basename(f)]
         if not files:
             continue
         f = max(files, key=lambda p: STAMP.search(os.path.basename(p)).group(1))
