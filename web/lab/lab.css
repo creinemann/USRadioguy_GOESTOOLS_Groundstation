@@ -266,6 +266,9 @@ main { flex: 1; padding: 0 var(--gutter) 48px; outline: none; }
 .catalog li a[aria-current="true"] { color: var(--starlight); background: var(--night-2); box-shadow: inset 2px 0 0 var(--rayleigh); }
 .viewer-frame { position: relative; background: var(--night); border-radius: var(--radius); overflow: hidden; min-height: 320px; display: grid; place-items: center; }
 .viewer-frame img, .viewer-frame video { max-height: 78vh; width: auto; margin: 0 auto; }
+/* old and new picture share one spot: the new one fades in on top, so the page doesn't jump (Nov 2026) */
+.viewer-frame > img, .viewer-frame > video { grid-area: 1 / 1; opacity: 0; transition: opacity .25s ease; }
+.viewer-frame > img.show, .viewer-frame > video.show { opacity: 1; }
 .viewer-frame .loading { position: absolute; font: italic 300 16px var(--serif); color: var(--graphite); }
 .viewer-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 16px; }
 .viewer-actions { display: flex; flex-wrap: wrap; gap: 10px; }
