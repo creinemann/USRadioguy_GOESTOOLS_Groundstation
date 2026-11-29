@@ -923,6 +923,10 @@ elseif($_GET['type'] == "alertJSON")
 	//Reads every warning type (BULLETIN, URGENT, Flood Statement, ...) and shows one
 	//if its map outline (LAT...LON) covers this location or, with no outline, if it
 	//names this location's forecast zone. Expired warnings are left out.
+	//add &why=1 to the URL to see why each warning file was shown or left out
+	$why = isset($_GET['why']);
+	if($why) $returnData['why'] = ["location" => $currentSettings[$selectedProfile]['city'] . " (" . $currentSettings[$selectedProfile]['orig'] .
+		", zone " . $currentSettings[$selectedProfile]['wxZone'] . ", " . $currentSettings[$selectedProfile]['lat'] . ", " . $currentSettings[$selectedProfile]['lon'] . ")", "files" => []];
 	foreach($wwFiles as $thisFile)
 	{
 		$weatherData = file($thisFile);
@@ -950,7 +954,7 @@ elseif($_GET['type'] == "alertJSON")
 			$messageStart = $i + 3;
 			break;
 		}
-		if($messageStart == 0) continue;
+		if($messageStart == 0) { if($why) $returnData['why']['files'][] = basename($thisFile) . ": left out, no 'National Weather Service' header"; continue; }
 		
 		for($i = $messageStart; $i < count($weatherData); $i++)
 		{
@@ -1028,19 +1032,20 @@ elseif($_GET['type'] == "alertJSON")
 			$t->setTime(intval(substr($ugcExpire, 2, 2)), intval(substr($ugcExpire, 4, 2)));
 			$expireTime = $t->getTimestamp();
 		}
-		if($expireTime !== null && time() > $expireTime) continue;
+		if($expireTime !== null && time() > $expireTime) { if($why) $returnData['why']['files'][] = basename($thisFile) . ": left out, expired " . gmdate("Y-m-d H:i", $expireTime) . " UTC"; continue; }
 		
 		//Does it cover this location?
 		$here = $currentSettings[$selectedProfile];
 		if(count($geoLat) > 2 && isset($here['lat'], $here['lon']) && is_numeric($here['lat']) && is_numeric($here['lon']))
 		{
-			if(!is_in_polygon(count($geoLat) - 1, $geoLon, $geoLat, $here['lon'], $here['lat'])) continue;
+			if(!is_in_polygon(count($geoLat) - 1, $geoLon, $geoLat, $here['lon'], $here['lat'])) { if($why) $returnData['why']['files'][] = basename($thisFile) . ": left out, its outline doesn't cover this location"; continue; }
 		}
 		elseif(count(preg_grep('/^[A-Z]{2}Z/', $zones)) > 0 && !empty($here['wxZone']))
 		{
-			if(!in_array($here['wxZone'], $zones)) continue;
+			if(!in_array($here['wxZone'], $zones)) { if($why) $returnData['why']['files'][] = basename($thisFile) . ": left out, zones " . implode(" ", array_slice($zones, 0, 40)) . " don't include " . $here['wxZone']; continue; }
 		}
 		
+		if($why) $returnData['why']['files'][] = basename($thisFile) . ": SHOWN (" . $alertType . ($expireTime !== null ? ", expires " . gmdate("Y-m-d H:i", $expireTime) . " UTC" : "") . ")";
 		$returnData['weatherWarnings'][] = "<b>Alert type: </b>" . htmlspecialchars($alertType) . "<br />" .
 			"<b>Issued By: </b>" . htmlspecialchars($issuingOffice) . "<br />" .
 			"<b>Issue Time: </b>" . htmlspecialchars($issueTime) . "<br />" .
