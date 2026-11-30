@@ -1509,11 +1509,35 @@ function dcsChoose(st)
 				(r.count > 200 ? '<div class="dcs-more">and ' + (r.count - 200).toLocaleString() + ' more</div>' : '');
 		}).catch(function () { if (me == pend) $('dcsCount').textContent = 'Platform list not available'; });
 	}
-	s.add = s.add || []; s.remove = s.remove || [];
+	s.add = s.add || []; s.remove = s.remove || []; s.custom = s.custom && !Array.isArray(s.custom) ? s.custom : {};
+	// one row per added address: optional name and location (shown on the cards and map)
 	function showAdded()
 	{
-		$('dcsAdded').innerHTML = s.add.map(function (a) { return '<span class="dcs-tag"><code>' + esc(a) + '</code><button type="button" data-a="' + esc(a) + '" aria-label="Remove ' + esc(a) + '">&times;</button></span>'; }).join('');
-		$('dcsAdded').querySelectorAll('button').forEach(function (b) { b.onclick = function () { s.add = s.add.filter(function (x) { return x != b.dataset.a; }); showAdded(); preview(); }; });
+		var box = $('dcsAdded');
+		if (!s.add.length) { box.innerHTML = ''; return; }
+		box.innerHTML = '<div class="dcs-addrow head"><span>Address</span><span>Name (optional)</span><span>Latitude</span><span>Longitude</span><span></span></div>' +
+			s.add.map(function (a)
+			{
+				var c = s.custom[a] || {};
+				return '<div class="dcs-addrow" data-a="' + esc(a) + '"><code>' + esc(a) + '</code>' +
+					'<input data-f="name" maxlength="60" placeholder="name (optional)" value="' + esc(c.name || '') + '">' +
+					'<input data-f="lat" inputmode="decimal" placeholder="latitude" value="' + (c.lat != null ? c.lat : '') + '">' +
+					'<input data-f="lon" inputmode="decimal" placeholder="longitude" value="' + (c.lon != null ? c.lon : '') + '">' +
+					'<button type="button" class="dcs-x" aria-label="Remove ' + esc(a) + '">&times;</button></div>';
+			}).join('');
+		box.querySelectorAll('.dcs-addrow[data-a]').forEach(function (row)
+		{
+			var a = row.dataset.a;
+			row.querySelectorAll('input').forEach(function (i) { i.addEventListener('change', function ()
+			{
+				var c = s.custom[a] = s.custom[a] || {}, v = i.value.trim();
+				if (i.dataset.f == 'name') c.name = v;
+				else c[i.dataset.f] = v === '' || isNaN(parseFloat(v)) ? null : parseFloat(v);
+				if (!c.name && c.lat == null && c.lon == null) delete s.custom[a];
+				preview();
+			}); });
+			row.querySelector('.dcs-x').onclick = function () { s.add = s.add.filter(function (x) { return x != a; }); delete s.custom[a]; showAdded(); preview(); };
+		});
 	}
 	function addAddresses()
 	{
@@ -1544,7 +1568,17 @@ function dcsChoose(st)
 		$('dcsMsg').textContent = 'Saving…';
 		fetch(DCS_API + '?a=save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s) })
 			.then(function (r) { return r.json(); })
-			.then(function (r) { $('dcsMsg').textContent = r.error ? r.error : 'Saved: goesproc now keeps ' + r.count.toLocaleString() + ' platforms. Reports appear as they come in.'; })
+			.then(function (r)
+			{
+				if (r.error) { $('dcsMsg').textContent = r.error; return; }
+				// read the saved choice back, so a save that didn't stick is noticed
+				return getJSON(DCS_API + '?a=status').then(function (st2)
+				{
+					var got = (st2.settings && st2.settings.add) || [], missing = s.add.filter(function (a) { return got.indexOf(a) < 0; });
+					$('dcsMsg').textContent = missing.length ? 'The save did not stick (' + missing.join(', ') + ' missing). Check that the DCS folder can be written, then try again.'
+						: 'Saved: goesproc now keeps ' + r.count.toLocaleString() + ' platforms (' + st2.watching + ' in its list). Reports appear as they come in.';
+				});
+			})
 			.catch(function () { $('dcsMsg').textContent = 'Could not save.'; });
 	};
 	setMode(s.area);

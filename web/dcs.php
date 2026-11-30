@@ -95,7 +95,35 @@ function cleanSettings($s)
 		foreach ((array)($s[$k] ?? []) as $a) if (preg_match('/^[0-9A-Fa-f]{8}$/', $a)) $o[$k][] = strtoupper($a);
 		$o[$k] = array_values(array_unique($o[$k]));
 	}
+	// your own name and location for added platforms (optional)
+	$o['custom'] = [];
+	foreach ((array)($s['custom'] ?? []) as $a => $c) {
+		$a = strtoupper((string)$a);
+		if (!preg_match('/^[0-9A-F]{8}$/', $a) || !in_array($a, $o['add'], true) || !is_array($c)) continue;
+		$name = trim(preg_replace('/[\x00-\x1f<>]/', '', (string)($c['name'] ?? '')));
+		$lat = isset($c['lat']) && is_numeric($c['lat']) && abs($c['lat']) <= 90 ? round((float)$c['lat'], 5) : null;
+		$lon = isset($c['lon']) && is_numeric($c['lon']) && abs($c['lon']) <= 180 ? round((float)$c['lon'], 5) : null;
+		if ($name === '' && $lat === null) continue;
+		$o['custom'][$a] = ['name' => mb_substr($name, 0, 60), 'lat' => $lat, 'lon' => $lon];
+	}
 	return $o;
+}
+
+// Write a small file safely. Windows refuses to replace a file another program
+// (Syncthing, a virus scanner) has open, so try a few times and say if it failed.
+function writeFile($file, $text)
+{
+	for ($i = 0; $i < 5; $i++) {
+		$tmp = $file . '.tmp';
+		if (@file_put_contents($tmp, $text, LOCK_EX) !== false) {
+			if (@rename($tmp, $file)) return true;
+			// rename blocked: write the file in place instead
+			if (@file_put_contents($file, $text, LOCK_EX) !== false) { @unlink($tmp); return true; }
+		}
+		usleep(300000);
+	}
+	@unlink($file . '.tmp');
+	return false;
 }
 
 function selectPlatforms($plats, $s)
@@ -152,13 +180,19 @@ function reports($DIR, $days, $addr = null, $limit = 2000)
 
 function platformInfo($plats, $addr, $heard)
 {
+	global $CUSTOM;
 	$p = $plats[$addr] ?? null;
 	$h = $heard[$addr] ?? null;
-	return ['addr' => $addr, 'id' => $p['id'] ?? '', 'name' => $p['name'] ?? '', 'state' => $p['state'] ?? '',
-		'owner' => $p['owner'] ?? '', 'lat' => $p['lat'] ?? null, 'lon' => $p['lon'] ?? null, 'pe' => $p['pe'] ?? [],
+	$c = $CUSTOM[$addr] ?? [];
+	return ['addr' => $addr, 'id' => $p['id'] ?? '', 'name' => ($c['name'] ?? '') !== '' ? $c['name'] : ($p['name'] ?? ''), 'state' => $p['state'] ?? '',
+		'owner' => $p['owner'] ?? '', 'lat' => $c['lat'] ?? $p['lat'] ?? null, 'lon' => $c['lon'] ?? $p['lon'] ?? null, 'pe' => $p['pe'] ?? [],
+		'custom' => !empty($c), 'listed' => $p !== null,
 		's' => $p['s'] ?? [],
 		'heard' => $h ? ['n' => $h['n'], 'last' => $h['last'], 'sig' => $h['sig'], 'ch' => $h['ch']] : null];
 }
+
+$CUSTOM = [];
+if ($DIR !== '' && is_file("$DIR/dcs-settings.json")) $CUSTOM = cleanSettings(readJson("$DIR/dcs-settings.json") ?: [])['custom'];
 
 if ($DIR === '' || !is_dir($DIR)) out(['enabled' => false, 'error' => $DIR === '' ? 'DCS is not set up for this station' : 'The DCS folder is missing']);
 
@@ -200,15 +234,17 @@ if ($a === 'preview' || $a === 'save') {
 	} else {
 		$s = cleanSettings(json_decode($_GET['s'] ?? '{}', true) ?: []);
 	}
+	$CUSTOM = $s['custom'];   // names/locations as typed, for the preview
 	$chosen = selectPlatforms($plats, $s);
 	if ($a === 'save') {
 		if (count($chosen) > 5000) out(['error' => count($chosen) . ' platforms is too many to save - make the area smaller or pick fewer measurements.'], 400);
-		file_put_contents("$DIR/dcs-settings.json.tmp", json_encode($s, JSON_PRETTY_PRINT));
-		rename("$DIR/dcs-settings.json.tmp", "$DIR/dcs-settings.json");
+		if (!writeFile("$DIR/dcs-settings.json", json_encode($s, JSON_PRETTY_PRINT)))
+			out(['error' => 'Could not save the settings file in the DCS folder (is another program holding it open?). Nothing was changed.'], 500);
+		$CUSTOM = $s['custom'];
 		$lines = ['# GOES DCS platforms goesproc saves - chosen on the Earth Lab DCS page', '# ' . gmdate('Y-m-d H:i') . ' UTC'];
-		foreach ($chosen as $c) $lines[] = $c . '  ' . trim(($plats[$c]['id'] ?? '') . ' ' . ($plats[$c]['state'] ?? '') . ' ' . ($plats[$c]['name'] ?? ''));
-		file_put_contents("$DIR/dcs-platforms.txt.tmp", implode("\n", $lines) . "\n");
-		rename("$DIR/dcs-platforms.txt.tmp", "$DIR/dcs-platforms.txt");
+		foreach ($chosen as $c) $lines[] = $c . '  ' . trim(($plats[$c]['id'] ?? '') . ' ' . ($plats[$c]['state'] ?? '') . ' ' . (($s['custom'][$c]['name'] ?? '') !== '' ? $s['custom'][$c]['name'] : ($plats[$c]['name'] ?? '')));
+		if (!writeFile("$DIR/dcs-platforms.txt", implode("\n", $lines) . "\n"))
+			out(['error' => 'Saved the settings, but could not update dcs-platforms.txt (is another program holding it open?). Press Save again.'], 500);
 	}
 	$heard = readJson("$DIR/heard.json")['platforms'] ?? [];
 	$list = [];
