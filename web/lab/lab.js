@@ -1170,6 +1170,38 @@ function dcsHead(sub, active)
 		'<div class="al-seg"><a href="#/dcs"' + (active == 'watch' ? ' class="on"' : '') + '>Watching</a><a href="#/dcs/choose"' + (active == 'choose' ? ' class="on"' : '') + '>Choose platforms</a></div></header>';
 }
 
+// Leaflet (bundled in vendor/leaflet) with OpenStreetMap tiles; loaded on first use.
+// If it can't load (or the browser is offline) the pages fall back to the dot plot.
+var dcsLeafletWait = null;
+function dcsLeaflet()
+{
+	if (window.L) return Promise.resolve(window.L);
+	if (dcsLeafletWait) return dcsLeafletWait;
+	dcsLeafletWait = new Promise(function (ok, fail)
+	{
+		var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'vendor/leaflet/leaflet.css'; document.head.appendChild(css);
+		var js = document.createElement('script'); js.src = 'vendor/leaflet/leaflet.js';
+		js.onload = function () { ok(window.L); }; js.onerror = function () { dcsLeafletWait = null; fail(); };
+		document.head.appendChild(js);
+	});
+	return dcsLeafletWait;
+}
+function dcsMapMake(L, el)
+{
+	var m = L.map(el, { scrollWheelZoom: false, worldCopyJump: true, zoomControl: true });
+	L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18,
+		attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(m);
+	pageCleanup.push(function () { try { m.remove(); } catch (e) {} });
+	return m;
+}
+function dcsDot(L, p, heard)
+{
+	return L.circleMarker([p.lat, p.lon], { radius: 6, weight: 2, color: '#0A0E22', fillColor: heard ? '#5FD3C6' : '#8C92AB', fillOpacity: .95 })
+		.bindPopup('<b>' + esc(dcsName(p)) + '</b><br>' + esc((p.id || p.addr) + (p.state ? ' · ' + p.state : '')) +
+			(p.pe && p.pe.length ? '<br><small>' + esc(p.pe.slice(0, 8).join(' ')) + '</small>' : '') +
+			'<br><a href="#/dcs/' + p.addr + '">Details</a>');
+}
+
 function renderDcs(which)
 {
 	main.innerHTML = '<p class="empty">Loading DCS…</p>';
@@ -1196,7 +1228,7 @@ function dcsStatusTiles(st)
 function dcsWatching(st)
 {
 	main.innerHTML = '<div class="dcs">' + dcsHead('Reports from river gauges, rain gauges and weather stations, relayed through GOES', 'watch') +
-		dcsStatusTiles(st) + '<div id="dcsList" class="dcs-grid"><p class="empty">Loading…</p></div>' +
+		dcsStatusTiles(st) + '<div id="dcsWMap" class="dcs-lmap" style="display:none"></div><div id="dcsList" class="dcs-grid"><p class="empty">Loading…</p></div>' +
 		'<p class="caption">Values are shown as each platform sends them; units depend on the platform’s owner. Platform details: NOAA/NWS HADS.</p></div>';
 	getJSON(DCS_API + '?a=watching').then(function (w)
 	{
@@ -1204,6 +1236,14 @@ function dcsWatching(st)
 		if (!box) return;
 		if (!w.platforms.length) { box.innerHTML = '<p class="empty">No platforms chosen yet. <a href="#/dcs/choose">Choose platforms</a> by area and by what they measure.</p>'; return; }
 		w.platforms.sort(function (a, b) { return (b.latest ? dcsTime(b.latest.time) : 0) - (a.latest ? dcsTime(a.latest.time) : 0); });
+		var located = w.platforms.filter(function (p) { return p.lat != null; });
+		if (located.length) dcsLeaflet().then(function (L)
+		{
+			var el = document.getElementById('dcsWMap'); if (!el) return;
+			el.style.display = '';
+			var m = dcsMapMake(L, el), g = L.featureGroup(located.map(function (p) { return dcsDot(L, p, !!p.latest); })).addTo(m);
+			m.fitBounds(g.getBounds().pad(0.15), { maxZoom: 10 });
+		}).catch(function () {});
 		box.innerHTML = w.platforms.map(function (p)
 		{
 			var r = p.latest, vals = r ? dcsParse(r) : null;
@@ -1214,7 +1254,7 @@ function dcsWatching(st)
 				'<div class="dcs-meta">' + esc(p.id || p.addr) + (r ? ' · ' + ago(dcsTime(r.time)) : '') + '</div>' + body + '</a>';
 		}).join('');
 	}).catch(function () { var b = document.getElementById('dcsList'); if (b) b.innerHTML = '<p class="empty">Could not load the platforms.</p>'; });
-	timers.push(setInterval(function () { if (location.hash.replace(/^#\/?/, '') == 'dcs') dcsWatching(st); }, 5 * 60 * 1000));
+	timers.push(setInterval(function () { if (location.hash.replace(/^#\/?/, '') == 'dcs') { pageCleanup.forEach(function (f) { try { f(); } catch (e) {} }); pageCleanup = []; timers.forEach(clearInterval); timers = []; dcsWatching(st); } }, 5 * 60 * 1000));
 }
 
 function dcsPlatform(st, addr)
@@ -1231,7 +1271,8 @@ function dcsPlatform(st, addr)
 			['Signal', last ? last.sig + ' dBm' : ''], ['Heard (48 h)', p.heard ? p.heard.n + (p.heard.n == 1 ? ' time' : ' times') : 'not heard']];
 		main.innerHTML = '<div class="dcs">' + dcsHead(esc(dcsName(p)) + (p.state ? ', ' + esc(p.state) : ''), '') +
 			'<div class="al-grid"><section class="al-card"><h3><span>Platform</span><span>' + (p.watching ? 'Watching' : 'Not watched') + '</span></h3><dl class="dcs-info">' +
-			info.filter(function (x) { return x[1]; }).map(function (x) { return '<dt>' + x[0] + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('') + '</dl></section>' +
+			info.filter(function (x) { return x[1]; }).map(function (x) { return '<dt>' + x[0] + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('') + '</dl>' +
+			(p.lat != null ? '<div id="dcsPMap" class="dcs-lmap small"></div>' : '') + '</section>' +
 			'<section class="al-card"><h3><span>Last 3 days</span><span>' + p.reports.length + (p.reports.length == 1 ? ' report' : ' reports') + '</span></h3>' +
 			(names.length ? '<div class="dcs-series">' + names.map(function (n)
 			{
@@ -1242,6 +1283,12 @@ function dcsPlatform(st, addr)
 			'<section class="al-card" style="margin-top:20px"><h3><span>Reports</span><span>newest first</span></h3><div class="dcs-raw">' +
 			p.reports.slice(0, 60).map(function (r) { return '<div><time>' + esc(when(dcsTime(r.time))) + '</time><code>' + esc(r.missed ? '(missed: no report in its time window)' : r.text) + '</code></div>'; }).join('') +
 			'</div></section></div>';
+		if (p.lat != null) dcsLeaflet().then(function (L)
+		{
+			var el = document.getElementById('dcsPMap'); if (!el) return;
+			var m = dcsMapMake(L, el); m.setView([p.lat, p.lon], 10);
+			dcsDot(L, p, !!p.heard).addTo(m);
+		}).catch(function () { var el = document.getElementById('dcsPMap'); if (el) el.remove(); });
 	}).catch(function () { main.innerHTML = '<p class="empty">Could not load this platform.</p>'; });
 }
 
@@ -1263,7 +1310,7 @@ function dcsChoose(st)
 		'<label><input type="checkbox" value="all"' + (s.measure.indexOf('all') >= 0 ? ' checked' : '') + '><span>Everything</span></label>' +
 		st.measure.map(function (m) { return '<label title="' + esc(m.codes.join(' ')) + '"><input type="checkbox" value="' + m.id + '"' + (s.measure.indexOf(m.id) >= 0 ? ' checked' : '') + '><span>' + esc(m.label) + '</span></label>'; }).join('') +
 		'</div><div class="al-btns" style="justify-content:flex-start"><button class="al-btn acc" id="dcsSave"' + (st.editable ? '' : ' disabled') + '>Save choice</button><span id="dcsMsg" class="dcs-msg"></span></div></section>' +
-		'<section class="al-card"><h3><span>Selected</span><span id="dcsCount">–</span></h3><svg id="dcsMap" class="dcs-map" viewBox="0 0 400 300"></svg><div id="dcsPrev" class="dcs-prev"></div></section></div>' +
+		'<section class="al-card"><h3><span>Selected</span><span id="dcsCount">–</span></h3><div id="dcsLMap" class="dcs-lmap"></div><svg id="dcsMap" class="dcs-map" viewBox="0 0 400 300" style="display:none"></svg><p class="dcs-hint" id="dcsHint"></p><div id="dcsPrev" class="dcs-prev"></div></section></div>' +
 		'<p class="caption">Each platform reports every 15 minutes to a few hours. ' + (st.platforms ? st.platforms.count.toLocaleString() + ' platforms in the NWS list (' + esc(st.platforms.updated.substr(0, 10)) + ').' : '') +
 		' Up to 5,000 can be saved; a few hundred keeps the pages quick.</p></div>';
 
@@ -1278,9 +1325,41 @@ function dcsChoose(st)
 		s.measure = [].map.call(document.querySelectorAll('.dcs-chips input:checked'), function (i) { return i.value; });
 		$('dcsRadTxt').textContent = s.radius_km + ' km (' + miles(s.radius_km) + ' mi)';
 	}
+	var lmap = null, lLayer = null, lFit = '';
+	dcsLeaflet().then(function (L)
+	{
+		var el = $('dcsLMap'); if (!el) return;
+		lmap = dcsMapMake(L, el); lmap.setView([s.lat != null ? s.lat : 39, s.lon != null ? s.lon : -96], s.lat != null ? 7 : 4);
+		lmap.on('click', function (e)
+		{
+			if (s.area != 'radius') return;
+			$('dcsLat').value = e.latlng.lat.toFixed(3); $('dcsLon').value = L.Util.wrapNum(e.latlng.lng, [-180, 180]).toFixed(3); preview();
+		});
+		$('dcsHint').textContent = 'Tap the map to move the centre.';
+		if (lastList) draw(lastList);
+	}).catch(function () { $('dcsLMap').style.display = 'none'; $('dcsMap').style.display = ''; if (lastList) draw(lastList); });
+	var lastList = null;
 	function draw(list)
 	{
+		lastList = list;
 		var pts = list.filter(function (p) { return p.lat != null; });
+		$('dcsHint').style.display = s.area == 'radius' && lmap ? '' : 'none';
+		if (lmap)
+		{
+			var L = window.L;
+			if (lLayer) lmap.removeLayer(lLayer);
+			lLayer = L.featureGroup().addTo(lmap);
+			if (s.area == 'radius' && s.lat != null && s.lon != null)
+			{
+				L.circle([s.lat, s.lon], { radius: s.radius_km * 1000, color: '#86A8FF', weight: 2, dashArray: '6 6', fillColor: '#86A8FF', fillOpacity: .06, interactive: false }).addTo(lLayer);
+				L.circleMarker([s.lat, s.lon], { radius: 6, color: '#0A0E22', weight: 2, fillColor: '#F0B35A', fillOpacity: 1, interactive: false }).addTo(lLayer);
+			}
+			pts.slice(0, 1500).forEach(function (p) { dcsDot(L, p, !!p.heard).addTo(lLayer); });
+			// refit only when the area changes, not on every measurement toggle
+			var key = s.area + '|' + (s.area == 'radius' ? [s.lat, s.lon, s.radius_km].join() : s.states.join());
+			if (key != lFit && lLayer.getLayers().length) { lFit = key; lmap.fitBounds(lLayer.getBounds().pad(0.08), { maxZoom: 10 }); }
+			return;
+		}
 		if (!pts.length) { $('dcsMap').innerHTML = ''; return; }
 		var la0 = Infinity, la1 = -Infinity, lo0 = Infinity, lo1 = -Infinity;
 		pts.forEach(function (p) { la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lon); lo1 = Math.max(lo1, p.lon); });
