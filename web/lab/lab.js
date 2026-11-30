@@ -1076,6 +1076,227 @@ function renderAlign(which)
 	pageCleanup.push(function () { if (es) es.close(); if (poll) clearInterval(poll); if (tone) tone.stop(); if (wake) wake.release(); });
 }
 
+// ------------------------------------------------------------------ DCS
+// GOES Data Collection System: river gauges, rain gauges and weather
+// stations reporting through GOES. goesproc saves the platforms chosen
+// here (../dcs.php); values are shown as the platform sent them.
+var DCS_API = '../dcs.php';
+var SHEF = {
+	HG: 'River stage', HT: 'Tailwater', HP: 'Pool level', HM: 'Stage', HR: 'Stage', HL: 'Lake level', LS: 'Storage',
+	QR: 'Flow', QT: 'Flow', PC: 'Rain (total)', PP: 'Rain', PN: 'Rain', PR: 'Rain rate',
+	TA: 'Air temp', TX: 'Max temp', TN: 'Min temp', TW: 'Water temp', TD: 'Dew point', XR: 'Humidity',
+	US: 'Wind speed', UD: 'Wind direction', UG: 'Wind gust', UP: 'Peak wind', PA: 'Pressure',
+	SD: 'Snow depth', SW: 'Snow water', MW: 'Soil moisture', MS: 'Soil moisture', TV: 'Soil temp', TS: 'Soil temp',
+	RW: 'Solar', RI: 'Solar', VB: 'Battery', BL: 'Battery', YL: 'Battery', WC: 'Conductivity', WP: 'pH', WO: 'Oxygen', WT: 'Turbidity'
+};
+function dcsTime(s) { return s ? Date.parse(s) / 1000 : 0; }
+function dcsMissing(v) { return !isFinite(v) || v <= -9999 || v >= 99999; }
+
+// SHEF-style ASCII reports: ":HG 14 #15 1.51 1.50 1.50 :BL 12.83"
+// code, minutes before transmission of the newest value, # minutes between values,
+// then values newest first. Returns null for other formats (pseudo-binary etc.).
+function dcsParse(r)
+{
+	var t = (r.text || '').replace(/^[\s"]+/, '');
+	if (t.charAt(0) != ':') return null;
+	var tx = dcsTime(r.time), out = [];
+	t.split(':').forEach(function (part)
+	{
+		var w = part.trim().split(/\s+/);
+		if (!w[0] || !/^[A-Za-z][A-Za-z0-9_]*$/.test(w[0])) return;
+		var code = w[0], i = 1, off = 0, step = 0;
+		if (w.length > 2 && /^\d+$/.test(w[1])) { off = +w[1]; i = 2; }
+		if (w[i] && w[i].charAt(0) == '#') { step = +w[i].slice(1) || 0; i++; }
+		var vals = [];
+		for (; i < w.length; i++) { var v = parseFloat(w[i]); if (isNaN(v) && !/^[M\/]+$/.test(w[i])) break; vals.push(dcsMissing(v) ? null : v); }
+		if (!vals.length) return;
+		out.push({ code: code, label: (code.length == 2 && SHEF[code.toUpperCase()]) || code,
+			points: vals.map(function (v, k) { return { t: tx - (off + k * step) * 60, v: v }; }) });
+	});
+	return out.length ? out : null;
+}
+function dcsFmt(v) { return v == null ? '–' : (Math.abs(v) >= 100 ? v.toFixed(1) : +v.toFixed(2)); }
+function dcsName(p) { return p.name ? p.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }) : 'Platform ' + p.addr; }
+
+function dcsSpark(points)
+{
+	var pts = points.filter(function (p) { return p.v != null; }).sort(function (a, b) { return a.t - b.t; });
+	if (pts.length < 2) return '';
+	var t0 = pts[0].t, t1 = pts[pts.length - 1].t || t0 + 1, lo = Infinity, hi = -Infinity;
+	pts.forEach(function (p) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); });
+	if (hi == lo) { hi += 1; lo -= 1; }
+	var d = pts.map(function (p, i) { return (i ? 'L' : 'M') + ((p.t - t0) / ((t1 - t0) || 1) * 300).toFixed(1) + ' ' + (56 - (p.v - lo) / (hi - lo) * 52).toFixed(1); }).join(' ');
+	return '<svg class="dcs-spark" viewBox="0 0 300 60" preserveAspectRatio="none"><path d="' + d + '" fill="none" stroke="#5FD3C6" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>' +
+		'<div class="dcs-range"><span>' + dcsFmt(lo) + '</span><span>' + dcsFmt(hi) + '</span></div>';
+}
+
+function dcsHead(sub, active)
+{
+	return '<header class="al-head"><div><h1 class="display">DCS platforms</h1><p class="al-sub">' + sub + '</p></div>' +
+		'<div class="al-seg"><a href="#/dcs"' + (active == 'watch' ? ' class="on"' : '') + '>Watching</a><a href="#/dcs/choose"' + (active == 'choose' ? ' class="on"' : '') + '>Choose platforms</a></div></header>';
+}
+
+function renderDcs(which)
+{
+	main.innerHTML = '<p class="empty">Loading DCS…</p>';
+	getJSON(DCS_API + '?a=status').then(function (st)
+	{
+		if (!st.enabled) { main.innerHTML = '<p class="empty">' + esc(st.error || 'DCS is not set up for this station.') + '</p>'; return; }
+		if (which == 'choose') dcsChoose(st);
+		else if (/^[0-9A-Fa-f]{8}$/.test(which || '')) dcsPlatform(st, which.toUpperCase());
+		else dcsWatching(st);
+	}).catch(function () { main.innerHTML = '<p class="empty">The DCS data is not answering.</p>'; });
+}
+
+function dcsStatusTiles(st)
+{
+	var s = st.status || {};
+	function tile(k, v, small) { return '<div class="al-tile"><div class="k">' + k + '</div><div class="v">' + v + (small ? ' <small>' + small + '</small>' : '') + '</div></div>'; }
+	return '<div class="dcs-tiles">' +
+		tile('Watching', st.watching, 'platforms') +
+		tile('Heard', st.heard ? st.heard.count.toLocaleString() : '–', 'in 48 h') +
+		tile('Reports decoded', s.messages != null ? s.messages.toLocaleString() : '–', s.started ? 'since ' + when(dcsTime(s.started)) : '') +
+		tile('CRC errors', s.crc_errors != null ? s.crc_errors : '–', s.updated ? 'updated ' + ago(dcsTime(s.updated)) : '') + '</div>';
+}
+
+function dcsWatching(st)
+{
+	main.innerHTML = '<div class="dcs">' + dcsHead('Reports from river gauges, rain gauges and weather stations, relayed through GOES', 'watch') +
+		dcsStatusTiles(st) + '<div id="dcsList" class="dcs-grid"><p class="empty">Loading…</p></div>' +
+		'<p class="caption">Values are shown as each platform sends them; units depend on the platform’s owner. Platform details: NOAA/NWS HADS.</p></div>';
+	getJSON(DCS_API + '?a=watching').then(function (w)
+	{
+		var box = document.getElementById('dcsList');
+		if (!box) return;
+		if (!w.platforms.length) { box.innerHTML = '<p class="empty">No platforms chosen yet. <a href="#/dcs/choose">Choose platforms</a> by area and by what they measure.</p>'; return; }
+		w.platforms.sort(function (a, b) { return (b.latest ? dcsTime(b.latest.time) : 0) - (a.latest ? dcsTime(a.latest.time) : 0); });
+		box.innerHTML = w.platforms.map(function (p)
+		{
+			var r = p.latest, vals = r ? dcsParse(r) : null;
+			var body = !r ? '<div class="dcs-none">No report saved yet</div>' :
+				vals ? '<div class="dcs-vals">' + vals.slice(0, 4).map(function (s) { return '<div><span>' + esc(s.label) + '</span><b>' + dcsFmt(s.points[0].v) + '</b></div>'; }).join('') + '</div>' :
+				'<div class="dcs-none">Coded data (pseudo-binary)</div>';
+			return '<a class="al-card dcs-card" href="#/dcs/' + p.addr + '"><h3><span>' + esc(dcsName(p)) + '</span><span>' + esc(p.state) + '</span></h3>' +
+				'<div class="dcs-meta">' + esc(p.id || p.addr) + (r ? ' · ' + ago(dcsTime(r.time)) : '') + '</div>' + body + '</a>';
+		}).join('');
+	}).catch(function () { var b = document.getElementById('dcsList'); if (b) b.innerHTML = '<p class="empty">Could not load the platforms.</p>'; });
+	timers.push(setInterval(function () { if (location.hash.replace(/^#\/?/, '') == 'dcs') dcsWatching(st); }, 5 * 60 * 1000));
+}
+
+function dcsPlatform(st, addr)
+{
+	main.innerHTML = '<p class="empty">Loading…</p>';
+	getJSON(DCS_API + '?a=platform&addr=' + addr + '&days=3').then(function (p)
+	{
+		var series = {};
+		var labels = {};
+		p.reports.forEach(function (r) { (dcsParse(r) || []).forEach(function (s) { labels[s.code] = s.label; (series[s.code] = series[s.code] || []).push.apply(series[s.code], s.points); }); });
+		var names = Object.keys(series), last = p.reports[0];
+		var info = [['NESDIS address', p.addr], ['NWS id', p.id], ['Owner', p.owner], ['Location', p.lat != null ? p.lat.toFixed(3) + ', ' + p.lon.toFixed(3) : ''],
+			['Sensors', (p.pe || []).join(' ')], ['Channel', last ? last.ch + ' · ' + last.sc + ' · ' + last.baud + ' bd' : (p.heard ? p.heard.ch : '')],
+			['Signal', last ? last.sig + ' dBm' : ''], ['Heard (48 h)', p.heard ? p.heard.n + (p.heard.n == 1 ? ' time' : ' times') : 'not heard']];
+		main.innerHTML = '<div class="dcs">' + dcsHead(esc(dcsName(p)) + (p.state ? ', ' + esc(p.state) : ''), '') +
+			'<div class="al-grid"><section class="al-card"><h3><span>Platform</span><span>' + (p.watching ? 'Watching' : 'Not watched') + '</span></h3><dl class="dcs-info">' +
+			info.filter(function (x) { return x[1]; }).map(function (x) { return '<dt>' + x[0] + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('') + '</dl></section>' +
+			'<section class="al-card"><h3><span>Last 3 days</span><span>' + p.reports.length + (p.reports.length == 1 ? ' report' : ' reports') + '</span></h3>' +
+			(names.length ? '<div class="dcs-series">' + names.map(function (n)
+			{
+				var pts = series[n].slice().sort(function (a, b) { return b.t - a.t; });
+				return '<div class="dcs-s"><div class="dcs-s-h"><span>' + esc(labels[n]) + (labels[n] != n ? ' <small>' + esc(n) + '</small>' : '') + '</span><b>' + dcsFmt(pts[0].v) + '</b></div>' + dcsSpark(pts) + '</div>';
+			}).join('') + '</div>' : '<div class="dcs-none">' + (p.reports.length ? 'This platform sends coded (pseudo-binary) data; the raw reports are below.' : 'No reports saved yet.') + '</div>') +
+			'</section></div>' +
+			'<section class="al-card" style="margin-top:20px"><h3><span>Reports</span><span>newest first</span></h3><div class="dcs-raw">' +
+			p.reports.slice(0, 60).map(function (r) { return '<div><time>' + esc(when(dcsTime(r.time))) + '</time><code>' + esc(r.missed ? '(missed: no report in its time window)' : r.text) + '</code></div>'; }).join('') +
+			'</div></section></div>';
+	}).catch(function () { main.innerHTML = '<p class="empty">Could not load this platform.</p>'; });
+}
+
+function dcsChoose(st)
+{
+	var s = st.settings || { area: 'radius', lat: st.center ? st.center[0] : null, lon: st.center ? st.center[1] : null, radius_km: 150, states: [], measure: ['river', 'rain'], add: [], remove: [] };
+	var miles = function (km) { return Math.round(km / 1.609344); };
+	main.innerHTML = '<div class="dcs">' + dcsHead('Pick the platforms this station saves: where they are, and what they measure', 'choose') +
+		(st.platforms ? '' : '<p class="dcs-warn">The NWS platform list has not been downloaded yet. It downloads once a week (needs internet).</p>') +
+		(st.editable ? '' : '<p class="dcs-warn">This page is read-only here. Changes can only be made from a browser on the station’s own network.</p>') +
+		'<div class="al-grid"><section class="al-card"><h3><span>1 · Where</span></h3>' +
+		'<div class="al-seg dcs-mode"><a data-m="radius">Around a point</a><a data-m="states">By state</a></div>' +
+		'<div id="dcsRadius" class="dcs-form"><label>Latitude<input id="dcsLat" inputmode="decimal" value="' + (s.lat != null ? s.lat : '') + '"></label>' +
+		'<label>Longitude<input id="dcsLon" inputmode="decimal" value="' + (s.lon != null ? s.lon : '') + '"></label>' +
+		'<label class="wide">Distance <span id="dcsRadTxt"></span><input id="dcsRad" type="range" min="10" max="1000" step="10" value="' + Math.min(1000, s.radius_km) + '"></label>' +
+		'<button class="al-btn" id="dcsHere">&#8982; Use my location</button></div>' +
+		'<div id="dcsStates" class="dcs-form"><label class="wide">States (two-letter codes)<input id="dcsSt" placeholder="WI, MN, IL" value="' + esc(s.states.join(', ')) + '"></label></div>' +
+		'<h3 style="margin-top:22px"><span>2 · What they measure</span></h3><div class="dcs-chips">' +
+		'<label><input type="checkbox" value="all"' + (s.measure.indexOf('all') >= 0 ? ' checked' : '') + '><span>Everything</span></label>' +
+		st.measure.map(function (m) { return '<label title="' + esc(m.codes.join(' ')) + '"><input type="checkbox" value="' + m.id + '"' + (s.measure.indexOf(m.id) >= 0 ? ' checked' : '') + '><span>' + esc(m.label) + '</span></label>'; }).join('') +
+		'</div><div class="al-btns" style="justify-content:flex-start"><button class="al-btn acc" id="dcsSave"' + (st.editable ? '' : ' disabled') + '>Save choice</button><span id="dcsMsg" class="dcs-msg"></span></div></section>' +
+		'<section class="al-card"><h3><span>Selected</span><span id="dcsCount">–</span></h3><svg id="dcsMap" class="dcs-map" viewBox="0 0 400 300"></svg><div id="dcsPrev" class="dcs-prev"></div></section></div>' +
+		'<p class="caption">Each platform reports every 15 minutes to a few hours. ' + (st.platforms ? st.platforms.count.toLocaleString() + ' platforms in the NWS list (' + esc(st.platforms.updated.substr(0, 10)) + ').' : '') +
+		' Up to 5,000 can be saved; a few hundred keeps the pages quick.</p></div>';
+
+	var $ = function (id) { return document.getElementById(id); };
+	function setMode(m) { s.area = m; document.querySelectorAll('.dcs-mode a').forEach(function (a) { a.classList.toggle('on', a.dataset.m == m); }); $('dcsRadius').style.display = m == 'radius' ? '' : 'none'; $('dcsStates').style.display = m == 'states' ? '' : 'none'; preview(); }
+	function read()
+	{
+		s.lat = parseFloat($('dcsLat').value); s.lon = parseFloat($('dcsLon').value);
+		if (isNaN(s.lat)) s.lat = null; if (isNaN(s.lon)) s.lon = null;
+		s.radius_km = +$('dcsRad').value;
+		s.states = $('dcsSt').value.split(/[\s,;]+/).filter(function (x) { return /^[A-Za-z]{2}$/.test(x); }).map(function (x) { return x.toUpperCase(); });
+		s.measure = [].map.call(document.querySelectorAll('.dcs-chips input:checked'), function (i) { return i.value; });
+		$('dcsRadTxt').textContent = s.radius_km + ' km (' + miles(s.radius_km) + ' mi)';
+	}
+	function draw(list)
+	{
+		var pts = list.filter(function (p) { return p.lat != null; });
+		if (!pts.length) { $('dcsMap').innerHTML = ''; return; }
+		var la0 = Infinity, la1 = -Infinity, lo0 = Infinity, lo1 = -Infinity;
+		pts.forEach(function (p) { la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lon); lo1 = Math.max(lo1, p.lon); });
+		if (s.area == 'radius' && s.lat != null) { var dl = s.radius_km / 111, dn = dl / Math.cos(s.lat * Math.PI / 180); la0 = s.lat - dl; la1 = s.lat + dl; lo0 = s.lon - dn; lo1 = s.lon + dn; }
+		var k = Math.cos((la0 + la1) / 2 * Math.PI / 180), w = (lo1 - lo0) * k || 1, h = (la1 - la0) || 1, sc = Math.min(380 / w, 280 / h);
+		function x(lon) { return 200 + (lon - (lo0 + lo1) / 2) * k * sc; } function y(lat) { return 150 - (lat - (la0 + la1) / 2) * sc; }
+		var g = '';
+		if (s.area == 'radius' && s.lat != null) g += '<ellipse cx="' + x(s.lon) + '" cy="' + y(s.lat) + '" rx="' + (s.radius_km / 111 * sc) + '" ry="' + (s.radius_km / 111 * sc) + '" fill="rgba(134,168,255,.06)" stroke="rgba(134,168,255,.35)" stroke-dasharray="4 4"/><circle cx="' + x(s.lon) + '" cy="' + y(s.lat) + '" r="4" fill="#F0B35A"/>';
+		g += pts.map(function (p) { return '<circle cx="' + x(p.lon).toFixed(1) + '" cy="' + y(p.lat).toFixed(1) + '" r="3" fill="' + (p.heard ? '#5FD3C6' : '#8C92AB') + '"><title>' + esc(dcsName(p)) + '</title></circle>'; }).join('');
+		$('dcsMap').innerHTML = g;
+	}
+	var pend = 0;
+	function preview()
+	{
+		read();
+		var me = ++pend;
+		getJSON(DCS_API + '?a=preview&s=' + enc(JSON.stringify(s))).then(function (r)
+		{
+			if (me != pend) return;
+			var heard = r.platforms.filter(function (p) { return p.heard; }).length;
+			$('dcsCount').textContent = r.count.toLocaleString() + ' platforms · ' + heard + ' heard here';
+			draw(r.platforms);
+			$('dcsPrev').innerHTML = r.platforms.slice(0, 200).map(function (p) { return '<div><i class="' + (p.heard ? 'on' : '') + '"></i><span>' + esc(dcsName(p)) + '</span><small>' + esc(p.state + ' · ' + p.pe.slice(0, 6).join(' ')) + '</small></div>'; }).join('') +
+				(r.count > 200 ? '<div class="dcs-more">and ' + (r.count - 200).toLocaleString() + ' more</div>' : '');
+		}).catch(function () { if (me == pend) $('dcsCount').textContent = 'Platform list not available'; });
+	}
+	document.querySelectorAll('.dcs-mode a').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); setMode(a.dataset.m); }; });
+	['dcsLat', 'dcsLon', 'dcsSt'].forEach(function (id) { $(id).addEventListener('change', preview); });
+	$('dcsRad').addEventListener('input', function () { read(); });
+	$('dcsRad').addEventListener('change', preview);
+	document.querySelectorAll('.dcs-chips input').forEach(function (i) { i.addEventListener('change', preview); });
+	$('dcsHere').onclick = function ()
+	{
+		var b = this;
+		if (!navigator.geolocation) { b.textContent = 'Not available'; return; }
+		navigator.geolocation.getCurrentPosition(function (p) { $('dcsLat').value = p.coords.latitude.toFixed(3); $('dcsLon').value = p.coords.longitude.toFixed(3); preview(); },
+			function () { b.textContent = 'Location not allowed'; b.title = 'Browsers only share location on a secure (https) address'; });
+	};
+	$('dcsSave').onclick = function ()
+	{
+		read();
+		$('dcsMsg').textContent = 'Saving…';
+		fetch(DCS_API + '?a=save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s) })
+			.then(function (r) { return r.json(); })
+			.then(function (r) { $('dcsMsg').textContent = r.error ? r.error : 'Saved: goesproc now keeps ' + r.count.toLocaleString() + ' platforms. Reports appear as they come in.'; })
+			.catch(function () { $('dcsMsg').textContent = 'Could not save.'; });
+	};
+	setMode(s.area);
+}
+
 function route()
 {
 	timers.forEach(clearInterval); timers = [];
@@ -1090,10 +1311,11 @@ function route()
 	else if (page == 'space') renderSpace();
 	else if (page == 'receivers') renderReceivers();
 	else if (page == 'align') renderAlign(parts[1]);
+	else if (page == 'dcs') renderDcs(parts[1]);
 	else if (page == 'settings') renderSettings();
 	else if (page == 'credits') renderCredits();
 	else renderOverview();
-	document.title = (page == 'overview' ? '' : (page == 'emwin' ? 'EMWIN' : page == 'settings' ? 'Local settings' : page == 'align' ? 'Dish alignment' : page.charAt(0).toUpperCase() + page.slice(1)) + ', ') + 'USradioguy ground station';
+	document.title = (page == 'overview' ? '' : (page == 'emwin' ? 'EMWIN' : page == 'settings' ? 'Local settings' : page == 'align' ? 'Dish alignment' : page == 'dcs' ? 'DCS platforms' : page.charAt(0).toUpperCase() + page.slice(1)) + ', ') + 'USradioguy ground station';
 }
 
 getJSON(API.preload).then(function (c) { config = c; route(); window.addEventListener('hashchange', route); })

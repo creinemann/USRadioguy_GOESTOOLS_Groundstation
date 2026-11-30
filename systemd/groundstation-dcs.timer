@@ -1,0 +1,10 @@
+[Unit]
+Description=Ground station - refresh the GOES DCS platform list once a week
+
+[Timer]
+OnCalendar=Sun *-*-* 03:20:00
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Ground station - GOES DCS platform list (NWS HADS) and platform choice
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+ExecStart=/usr/bin/python3 @REPO@/scripts/dcs-platforms.py --dir @DCS@ --update
+Nice=19
+IOSchedulingClass=idle

@@ -21,6 +21,7 @@ window.CREDITS = [
 		{ name: "Japan Meteorological Agency", link: "https://www.jma.go.jp/jma/indexe.html", text: "Himawari-9 imagery, relayed by NOAA over GOES-18." },
 		{ name: "National Weather Service", link: "https://www.weather.gov/emwin/", text: "EMWIN bulletins, charts and radar, and the EMWIN Text Product Catalog." },
 		{ name: "NASA FIRMS", by: "LANCE, NASA Earth Science Data and Information System", link: "https://firms.modaps.eosdis.nasa.gov", text: "Active fire detections from VIIRS on NOAA-20 and NOAA-21, used for USRG Active Fires." },
+		{ name: "NOAA GOES DCS and NWS HADS", by: "NOAA NESDIS and the National Weather Service", link: "https://hads.ncep.noaa.gov", text: "Platform reports relayed by the GOES Data Collection System, and the HADS list of platform locations and sensors used on the DCS page." },
 		{ name: "NOAA / NASA JPSS", link: "https://www.nesdis.noaa.gov/our-satellites/currently-flying/joint-polar-satellite-system", text: "VIIRS true color imagery." }
 	] },
 	{ title: "Earth imagery and maps", items: [

@@ -208,6 +208,8 @@ def main():
     ap.add_argument("--space-net", default="", metavar="DIR",
                     help="folder for space weather images downloaded from the internet when someone presses "
                          "the button on the Space Weather page (turns on the Space Weather pages)")
+    ap.add_argument("--dcs", default="", metavar="DIR",
+                    help="goesproc's DCS folder: turns on the Earth Lab DCS page ([dcs] in station.ini)")
     ap.add_argument("--fires", action="store_true",
                     help="list USRG_ActiveFires (NASA FIRMS fires drawn by scripts/active-fires.py)")
     a = ap.parse_args()
@@ -360,6 +362,28 @@ maxUserFiles = 1000
             ex = ex[:i] + "\n".join(rx) + ("\n" + tail[j:] if keep_example else "")
         with open(st, "w", encoding="utf-8") as f:
             f.write(ex)
+
+    # ---- [dcs] in station.ini: set the folder, keep everything else the user wrote
+    if a.dcs and os.path.exists(st):
+        txt = open(st, encoding="utf-8").read()
+        center = "{},{}".format(a.lat, a.lon) if a.lat and a.lon else ""
+        if re.search(r"(?m)^\[dcs\]", txt):
+            sec = re.search(r"(?ms)^\[dcs\].*?(?=^\[|\Z)", txt)
+            body = sec.group(0)
+            if re.search(r"(?m)^dir\s*=", body):
+                body = re.sub(r'(?m)^dir\s*=.*$', 'dir    = "{}"'.format(a.dcs), body, count=1)
+            else:
+                body = body.replace("[dcs]", '[dcs]\ndir    = "{}"'.format(a.dcs), 1)
+            if center and re.search(r'(?m)^center\s*=\s*""', body):
+                body = re.sub(r'(?m)^center\s*=.*$', 'center = "{}"'.format(center), body, count=1)
+            txt = txt[:sec.start()] + body + txt[sec.end():]
+        elif a.dcs:
+            block = '[dcs]\ndir    = "{}"\nedit   = "lan"\ncenter = "{}"\n\n'.format(a.dcs, center)
+            i = txt.find("[receiver.")
+            i = txt.rfind("\n; ---", 0, i) + 1 if i > 0 and txt.rfind("\n; ---", 0, i) > 0 else (i if i >= 0 else len(txt))
+            txt = txt[:i] + block + txt[i:]
+        with open(st, "w", encoding="utf-8") as f:
+            f.write(txt)
 
     # ---- lab-config.js
     def pick(items, sfx, wanted):

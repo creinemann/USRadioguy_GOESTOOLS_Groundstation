@@ -80,6 +80,10 @@ the software. — Carl*
   (5 updates a second, straight from goesrecv), peak hold, rising/falling,
   an optional tone that rises with the signal, and a phone-friendly layout
   for use out at the dish.
+- **GOES DCS** (optional): reports from river gauges, rain gauges and
+  weather stations relayed through GOES. Choose platforms on the Earth
+  Lab DCS page by area and by what they measure; see their latest
+  readings and a 3-day trend.
 - **Ground Station HUD:** live goesrecv signal quality (Viterbi errors,
   packets per second, gain, frequency) plus the Pi's CPU, temperature,
   memory and disk.
@@ -305,6 +309,38 @@ bash ~/groundstation/scripts/setup-fires-only.sh
 It finds your imagery folder, sets up the twice-a-day download, and on a
 GOES-18 station adds the Himawari-9 Night LUT to goesproc.
 
+### GOES DCS: river gauges and weather stations (optional)
+GOES HRIT also carries the **Data Collection System**: tens of thousands
+of river gauges, rain gauges and weather, snow and soil stations sending
+their readings through the satellite. The installer asks *"Turn on GOES
+DCS platform reports?"*. Answer **yes** and:
+
+* goesproc saves the platforms you choose (and only those: the whole
+  stream is about 150 MB a day) to `<imagery folder>/goes19/dcs/`
+  (or `goes18/dcs/`), one file a day, kept for 14 days.
+* The Pi downloads the NWS HADS platform list (locations and sensors)
+  now and once a week. **This needs the Pi to reach the internet.**
+* To start with, it keeps **river and rain platforms within 100 km** of
+  your station. Change that on the Earth Lab **DCS → Choose platforms**
+  page: a radius around a point or whole states, plus what they measure
+  (river level, lake level, rain, air and water temperature, wind,
+  humidity, pressure, snow, soil, solar, water quality). goesproc picks
+  up the new choice by itself, with no restart.
+* Changes can only be made from a browser on your own network; through
+  a tunnel or proxy the page is read-only.
+* **DCS → Watching** shows each platform's latest readings; tap one for
+  its details, a 3-day trend of each sensor and the raw reports.
+
+Values are shown as each platform sends them. Plain-text (SHEF style)
+reports are split into readings; coded "pseudo-binary" reports are shown
+raw, since decoding them needs each platform's own table.
+
+To pick platforms by hand instead:
+```bash
+python3 scripts/dcs-platforms.py --dir /path/to/goes19/dcs --update
+python3 scripts/dcs-platforms.py --dir /path/to/goes19/dcs --states WI,MN --measure river,rain
+```
+
 ### Space Weather pages (optional, for GRB stations)
 GOES HRIT doesn't carry Sun imagery, but a **GRB** station does. If
 you have a folder of SDO/SUVI images (yours, or one shared from a GRB
@@ -350,6 +386,7 @@ web/                        the website (Vitality GOES + USRadioguy additions)
   station_stats.php           receiver + system stats for the HUD and Lab view
   credits-data.js             the Credits page (classic site and Lab view)
   credits.ini                 contributors and beta testers on the Credits page
+  dcs.php                     GOES DCS data and platform choice for the Lab view
 scripts/
   make-site-config.py       writes the site config from your goesproc config
   create-24h-videos.py      24-hour video loops (Linux)
@@ -357,6 +394,7 @@ scripts/
   active-fires.py           USRG_ActiveFires: NASA FIRMS fires on the Night LUT full disk
   add-geofusion.py          adds USRG_GeoFusion to a kept goesproc config
   setup-fires-only.sh       adds USRG_ActiveFires to a Pi without this installer
+  dcs-platforms.py          GOES DCS: NWS platform list, and which platforms goesproc saves
 systemd/                    service and timer units (filled in by install.sh)
 templates/vitality/         product catalog the site config is built from
 windows/                    Windows scripts: video loops, cleanup, copy imagery from the Pis

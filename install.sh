@@ -111,9 +111,16 @@ if [ -z "${FIRES:-}" ] && [ "$NONINTERACTIVE" != 1 ]; then
 fi
 ask FIRES      "Turn on active fires from the internet? yes/no" "no"
 case "$FIRES" in y|Y|yes|YES|Yes) FIRES=yes;; *) FIRES=no;; esac
+if [ -z "${DCS:-}" ] && [ "$NONINTERACTIVE" != 1 ]; then
+	echo "    GOES DCS: reports from river gauges, rain gauges and weather stations relayed through"
+	echo "    GOES. goesproc saves the platforms you choose on the Earth Lab DCS page (by area and by"
+	echo "    what they measure). The platform list is downloaded once a week (needs internet)."
+fi
+ask DCS        "Turn on GOES DCS platform reports? yes/no" "no"
+case "$DCS" in y|Y|yes|YES|Yes) DCS=yes;; *) DCS=no;; esac
 ask OS_UPDATES "Install Raspberry Pi OS updates now, and security updates automatically from now on? yes/no (recommended: yes)" "yes"
 case "$OS_UPDATES" in n|N|no|NO|No) OS_UPDATES=no;; *) OS_UPDATES=yes;; esac
-for __k in SAT SDR GAIN BIAS_TEE STATION LOCATION LAT LON TZ_NAME NWS_STATE NWS_ZONE NWS_ORIG RADAR DATA KEEP_DAYS LOOPS SHARE SOLAR SPACE_NET FIRES OS_UPDATES; do
+for __k in SAT SDR GAIN BIAS_TEE STATION LOCATION LAT LON TZ_NAME NWS_STATE NWS_ZONE NWS_ORIG RADAR DATA KEEP_DAYS LOOPS SHARE SOLAR SPACE_NET FIRES DCS OS_UPDATES; do
 	printf '%s=%s\n' "$__k" "${!__k}"
 done | sudo tee "$ANSWERS" >/dev/null
 
@@ -248,6 +255,12 @@ if [ "$FIRES" = yes ] && sudo grep -q 'origin = "himawari8"' /etc/goestools/goes
 	sudo tee -a /etc/goestools/goesproc-goesr.conf < "$REPO/goestools/snippets/himawari9-nightlut.conf" >/dev/null
 	ok "Himawari-9 Night LUT added to goesproc config (backup: goesproc-goesr.conf.before-himawari-nightlut)"
 fi
+# GOES DCS (Nov 2026): add the dcs handler to a kept config
+if [ "$DCS" = yes ] && ! sudo grep -q '^type = "dcs"' /etc/goestools/goesproc-goesr.conf; then
+	sudo cp -p /etc/goestools/goesproc-goesr.conf /etc/goestools/goesproc-goesr.conf.before-dcs
+	sed "s#@SAT@#$SAT#g" "$REPO/goestools/snippets/dcs.conf" | sudo tee -a /etc/goestools/goesproc-goesr.conf >/dev/null
+	ok "GOES DCS added to goesproc config (backup: goesproc-goesr.conf.before-dcs)"
+fi
 sudo chmod 644 /etc/goestools/*.conf   # fixes configs written by older installer versions
 
 sudo mkdir -p "$DATA" && sudo chown "$RUN_USER": "$DATA" && sudo chmod 755 "$DATA"
@@ -263,6 +276,17 @@ if [ "$SPACE_NET" = yes ]; then
 	mkdir -p "$REPO/web/videos" && sudo chgrp www-data "$REPO/web/videos" && sudo chmod 775 "$REPO/web/videos"
 fi
 
+# GOES DCS folder: goesproc writes reports, the website writes the platform choice
+DCS_DIR=""
+if [ "$DCS" = yes ]; then
+	DCS_DIR="$DATA/$SAT/dcs"
+	sudo mkdir -p "$DCS_DIR/messages" && sudo chown "$RUN_USER":www-data "$DCS_DIR" "$DCS_DIR/messages" && sudo chmod 2775 "$DCS_DIR"
+	# first choice: river and rain platforms within 100 km of the station (change it on the DCS page)
+	sudo -u "$RUN_USER" python3 "$REPO/scripts/dcs-platforms.py" --dir "$DCS_DIR" --if-new --no-build \
+		--lat "$LAT" --lon "$LON" --radius 100 --measure river,rain >/dev/null || true
+	sudo chmod 664 "$DCS_DIR/dcs-settings.json" 2>/dev/null || true
+fi
+
 # ------------------------------------------------------------------ website config
 say "Website configuration"
 python3 "$REPO/scripts/make-site-config.py" --data "$DATA" --sat "$SAT" \
@@ -271,7 +295,7 @@ python3 "$REPO/scripts/make-site-config.py" --data "$DATA" --sat "$SAT" \
 	--name "$STATION" --location "$LOCATION" --lat "$LAT" --lon "$LON" --timezone "$TZ_NAME" \
 	--state "$NWS_STATE" --wxzone "$NWS_ZONE" --orig "$NWS_ORIG" --radar "$RADAR" \
 	${SOLAR:+--solar "$SOLAR"} ${SPACE_NET_DIR:+--space-net "$SPACE_NET_DIR"} \
-	$([ "$FIRES" = yes ] && echo --fires)
+	$([ "$FIRES" = yes ] && echo --fires) ${DCS_DIR:+--dcs "$DCS_DIR"}
 if [ -n "$SPACE_NET_DIR" ]; then
 	ok "Space weather from the internet turned on: press the button on the Space Weather page to download"
 fi
@@ -368,8 +392,8 @@ fi
 
 # ------------------------------------------------------------------ services
 say "Services"
-for u in goesrecv.service goesproc.service groundstation-videos.service groundstation-videos.timer groundstation-cleanup.service groundstation-cleanup.timer groundstation-fires.service groundstation-fires.timer; do
-	sed -e "s#@USER@#$RUN_USER#g" -e "s#@DATA@#$DATA#g" -e "s#@REPO@#$REPO#g" "$REPO/systemd/$u" | sudo tee "/etc/systemd/system/$u" >/dev/null
+for u in goesrecv.service goesproc.service groundstation-videos.service groundstation-videos.timer groundstation-cleanup.service groundstation-cleanup.timer groundstation-fires.service groundstation-fires.timer groundstation-dcs.service groundstation-dcs.timer; do
+	sed -e "s#@USER@#$RUN_USER#g" -e "s#@DATA@#$DATA#g" -e "s#@REPO@#$REPO#g" -e "s#@DCS@#${DCS_DIR:-$DATA/$SAT/dcs}#g" "$REPO/systemd/$u" | sudo tee "/etc/systemd/system/$u" >/dev/null
 done
 if [ $HAVE_SYSTEMD = 1 ]; then
 	sudo systemctl daemon-reload
@@ -383,6 +407,11 @@ if [ $HAVE_SYSTEMD = 1 ]; then
 		sudo systemctl start --no-block groundstation-fires.service >/dev/null 2>&1 || true
 		ok "active fires: NASA FIRMS download twice a day (06:15 and 18:15), first one now"
 	else sudo systemctl disable --now groundstation-fires.timer >/dev/null 2>&1 || true; fi
+	if [ "$DCS" = yes ]; then
+		sudo systemctl enable --now groundstation-dcs.timer >/dev/null
+		sudo systemctl start --no-block groundstation-dcs.service >/dev/null 2>&1 || true
+		ok "GOES DCS: platform list downloads now and weekly; choose platforms on the Earth Lab DCS page"
+	else sudo systemctl disable --now groundstation-dcs.timer >/dev/null 2>&1 || true; fi
 	ok "goesrecv, goesproc and nightly cleanup running"
 else
 	warn "systemd not running here - services installed but not started"

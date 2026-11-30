@@ -23,6 +23,9 @@ function stationSettings()
 		], $ini['site'] ?? []),
 		'pc' => array_merge(['disks' => ''], $ini['pc'] ?? []),
 		'media' => $ini['media'] ?? [],
+		// GOES DCS: dir = the goesproc DCS folder; edit = "lan" lets browsers on the
+		// local network change which platforms are saved, "off" makes it read-only
+		'dcs' => array_merge(['dir' => '', 'edit' => 'lan', 'center' => ''], $ini['dcs'] ?? []),
 		'receivers' => [],
 	];
 	foreach ($ini as $section => $values) {

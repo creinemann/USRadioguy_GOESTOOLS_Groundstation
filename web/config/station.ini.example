@@ -26,6 +26,16 @@ solar_dir = ""
 ; Text stamped on SUVI images; {timestamp} is replaced with the image time
 label = "{timestamp}"
 
+[dcs]
+; GOES DCS (Data Collection System) platform reports - the Earth Lab DCS page.
+; dir: the folder goesproc's "dcs" handler writes to. Leave empty to turn off.
+dir    = ""
+; Who may change which platforms are saved: "lan" (browsers on your own
+; network only) or "off" (read-only, e.g. a copy of the data on another PC).
+edit   = "lan"
+; Optional map/list centre for the platform picker, "lat,lon"
+center = ""
+
 ; ---------------------------------------------------------------------
 ; One [receiver.<id>] section per goesrecv receiver.
 ;   host   address of the Pi running goesrecv (stats on ports 6001/6002,
