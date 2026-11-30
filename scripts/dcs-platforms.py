@@ -80,16 +80,25 @@ def parse_hads(text):
             lat, lon = dms(f[5]), dms(f[6])
         except ValueError:
             continue
-        pe = []
+        pe, sensors = [], []
         i = 11
         while i < len(f) and f[i]:
             code = f[i][:2].upper()
             if code and code not in pe:
                 pe.append(code)
+            # every sensor in transmission order: SHEF code, minutes between
+            # readings, minutes before transmission, base elevation, correction
+            def num(k):
+                try:
+                    return float(f[k]) if k < len(f) and f[k] != "" else 0
+                except ValueError:
+                    return 0
+            sensors.append([f[i].upper(), num(i + 1), num(i + 2), num(i + 3), num(i + 4)])
             i += 5
         out[f[0].upper()] = {
             "id": f[1], "owner": f[2], "state": f[3], "name": f[9],
             "lat": round(lat, 4), "lon": round(lon, 4), "pe": pe,
+            "mode": f[10] if len(f) > 10 else "", "int": f[8], "s": sensors,
         }
     return out
 
