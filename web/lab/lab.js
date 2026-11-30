@@ -1428,7 +1428,11 @@ function dcsChoose(st)
 		'<h3 style="margin-top:22px"><span>2 · What they measure</span></h3><div class="dcs-chips">' +
 		'<label><input type="checkbox" value="all"' + (s.measure.indexOf('all') >= 0 ? ' checked' : '') + '><span>Everything</span></label>' +
 		st.measure.map(function (m) { return '<label title="' + esc(m.codes.join(' ')) + '"><input type="checkbox" value="' + m.id + '"' + (s.measure.indexOf(m.id) >= 0 ? ' checked' : '') + '><span>' + esc(m.label) + '</span></label>'; }).join('') +
-		'</div><div class="al-btns" style="justify-content:flex-start"><button class="al-btn acc" id="dcsSave"' + (st.editable ? '' : ' disabled') + '>Save choice</button><span id="dcsMsg" class="dcs-msg"></span></div></section>' +
+		'</div><h3 style="margin-top:22px"><span>3 · Add by address</span><span>optional</span></h3>' +
+		'<p class="dcs-hint" style="display:block">Any GOES platform address (8 characters, 0-9 and A-F), even one that is outside the area or not in the NWS list. Separate several with spaces or commas.</p>' +
+		'<div class="dcs-form dcs-add"><label><input id="dcsAddIn" placeholder="e.g. FED0F920, 17C15508" autocomplete="off" spellcheck="false"></label><button class="al-btn" id="dcsAddBtn">Add</button></div>' +
+		'<p class="dcs-msg" id="dcsAddMsg"></p><div class="dcs-added" id="dcsAdded"></div>' +
+		'<div class="al-btns" style="justify-content:flex-start"><button class="al-btn acc" id="dcsSave"' + (st.editable ? '' : ' disabled') + '>Save choice</button><span id="dcsMsg" class="dcs-msg"></span></div></section>' +
 		'<section class="al-card"><h3><span>Selected</span><span id="dcsCount">–</span></h3><div id="dcsLMap" class="dcs-lmap"></div><svg id="dcsMap" class="dcs-map" viewBox="0 0 400 300" style="display:none"></svg><p class="dcs-hint" id="dcsHint"></p><div id="dcsPrev" class="dcs-prev"></div></section></div>' +
 		'<p class="caption">Each platform reports every 15 minutes to a few hours. ' + (st.platforms ? st.platforms.count.toLocaleString() + ' platforms in the NWS list (' + esc(st.platforms.updated.substr(0, 10)) + ').' : '') +
 		' Up to 5,000 can be saved; a few hundred keeps the pages quick.</p></div>';
@@ -1505,6 +1509,23 @@ function dcsChoose(st)
 				(r.count > 200 ? '<div class="dcs-more">and ' + (r.count - 200).toLocaleString() + ' more</div>' : '');
 		}).catch(function () { if (me == pend) $('dcsCount').textContent = 'Platform list not available'; });
 	}
+	s.add = s.add || []; s.remove = s.remove || [];
+	function showAdded()
+	{
+		$('dcsAdded').innerHTML = s.add.map(function (a) { return '<span class="dcs-tag"><code>' + esc(a) + '</code><button type="button" data-a="' + esc(a) + '" aria-label="Remove ' + esc(a) + '">&times;</button></span>'; }).join('');
+		$('dcsAdded').querySelectorAll('button').forEach(function (b) { b.onclick = function () { s.add = s.add.filter(function (x) { return x != b.dataset.a; }); showAdded(); preview(); }; });
+	}
+	function addAddresses()
+	{
+		var words = $('dcsAddIn').value.toUpperCase().split(/[\s,;]+/).filter(Boolean), bad = [], fresh = [];
+		words.forEach(function (w) { if (!/^[0-9A-F]{8}$/.test(w)) bad.push(w); else if (s.add.indexOf(w) < 0) { s.add.push(w); fresh.push(w); } s.remove = s.remove.filter(function (x) { return x != w; }); });
+		$('dcsAddIn').value = bad.join(' ');
+		$('dcsAddMsg').textContent = bad.length ? 'Not a platform address (needs 8 characters, 0-9 and A-F): ' + bad.join(', ') : (fresh.length ? 'Added ' + fresh.join(', ') + '. Press Save choice to keep it.' : '');
+		showAdded(); preview();
+	}
+	$('dcsAddBtn').onclick = function (e) { e.preventDefault(); addAddresses(); };
+	$('dcsAddIn').addEventListener('keydown', function (e) { if (e.key == 'Enter') { e.preventDefault(); addAddresses(); } });
+	showAdded();
 	document.querySelectorAll('.dcs-mode a').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); setMode(a.dataset.m); }; });
 	['dcsLat', 'dcsLon', 'dcsSt'].forEach(function (id) { $(id).addEventListener('change', preview); });
 	$('dcsRad').addEventListener('input', function () { read(); });

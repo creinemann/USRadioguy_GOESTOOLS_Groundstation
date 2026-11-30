@@ -532,3 +532,9 @@ body { overflow-x: clip; }
 .dcs-hint { color: var(--graphite); font-size: 13px; margin: 0 0 10px; }
 .dcs-range-seg { display: inline-flex; margin: 0 0 12px; } .dcs-range-seg a { cursor: pointer; padding: 6px 12px; font-size: 13px; }
 .dcs-range span:nth-child(2) { color: var(--starlight); opacity: .7; }
+.dcs-add { grid-template-columns: minmax(0, 1fr) auto; }
+.dcs-tag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; border-radius: 999px; background: var(--night-2); border: 1px solid var(--line-strong); }
+.dcs-tag code { font-size: 13px; color: var(--starlight); }
+.dcs-tag button { background: none; border: 0; color: var(--graphite); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 6px; }
+.dcs-tag button:hover { color: var(--hydrogen); }
+.dcs-added { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; }
