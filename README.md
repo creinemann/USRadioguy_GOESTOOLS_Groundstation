@@ -335,6 +335,17 @@ Values are shown as each platform sends them. Plain-text (SHEF style)
 reports are split into readings; coded "pseudo-binary" reports are shown
 raw, since decoding them needs each platform's own table.
 
+Already running goestools without this installer? Add only DCS with
+(LAT/LON = your station, for the first choice of platforms):
+```bash
+LAT=43.0 LON=-89.0 bash ~/groundstation/scripts/setup-dcs-only.sh
+```
+It rebuilds goestools if it is older than the DCS update (10-20 minutes
+on a Pi 4), adds the handler to your running goesproc config and sets up
+the weekly platform list. If your website runs on a PC that gets the
+imagery by Syncthing, keep the `dcs` folder out of any nightly
+move/archive job: it holds the platform list goesproc reads.
+
 To pick platforms by hand instead:
 ```bash
 python3 scripts/dcs-platforms.py --dir /path/to/goes19/dcs --update
@@ -394,6 +405,7 @@ scripts/
   active-fires.py           USRG_ActiveFires: NASA FIRMS fires on the Night LUT full disk
   add-geofusion.py          adds USRG_GeoFusion to a kept goesproc config
   setup-fires-only.sh       adds USRG_ActiveFires to a Pi without this installer
+  setup-dcs-only.sh         adds GOES DCS to a Pi without this installer
   dcs-platforms.py          GOES DCS: NWS platform list, and which platforms goesproc saves
 systemd/                    service and timer units (filled in by install.sh)
 templates/vitality/         product catalog the site config is built from

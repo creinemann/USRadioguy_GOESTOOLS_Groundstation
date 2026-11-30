@@ -20,11 +20,16 @@
  * The folder comes from [dcs] dir in config/station.ini. Saving is only allowed
  * from the local network ([dcs] edit = "lan"), never through a proxy or tunnel.
  */
-require_once __DIR__ . '/station.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
-$cfg = stationSettings()['dcs'];
+if (is_file(__DIR__ . '/station.php')) {
+	require_once __DIR__ . '/station.php';
+	$cfg = stationSettings()['dcs'];
+} else {
+	// sites without station.php: set the DCS folder here
+	$cfg = ['dir' => '', 'edit' => 'lan', 'center' => ''];
+}
 $DIR = rtrim((string)$cfg['dir'], '/\\');
 
 function out($v, $code = 200) { http_response_code($code); echo json_encode($v, JSON_UNESCAPED_SLASHES); exit; }
