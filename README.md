@@ -317,7 +317,7 @@ DCS platform reports?"*. Answer **yes** and:
 
 * goesproc saves the platforms you choose (and only those: the whole
   stream is about 150 MB a day) to `<imagery folder>/goes19/dcs/`
-  (or `goes18/dcs/`), one file a day, kept for 14 days.
+  (or `goes18/dcs/`), one file a day, kept for 35 days.
 * The Pi downloads the NWS HADS platform list (locations and sensors)
   now and once a week. **This needs the Pi to reach the internet.**
 * To start with, it keeps **river and rain platforms within 100 km** of

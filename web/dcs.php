@@ -230,12 +230,16 @@ if ($a === 'watching') {
 if ($a === 'platform') {
 	$addr = strtoupper($_GET['addr'] ?? '');
 	if (!preg_match('/^[0-9A-F]{8}$/', $addr)) out(['error' => 'bad address'], 400);
-	$days = max(1, min(14, (int)($_GET['days'] ?? 3)));
+	$days = max(1, min(31, (int)($_GET['days'] ?? 3)));
 	$pl = readJson("$DIR/platforms.json");
 	$heard = readJson("$DIR/heard.json")['platforms'] ?? [];
 	$info = platformInfo($pl['platforms'] ?? [], $addr, $heard);
 	$info['watching'] = in_array($addr, filterList($DIR), true);
-	$info['reports'] = reports($DIR, $days, $addr, 1000);
+	$info['reports'] = reports($DIR, $days, $addr, 6000);
+	$info['days'] = $days;
+	$oldest = '';
+	foreach (glob("$DIR/messages/*.jsonl") ?: [] as $f) { $d = basename($f, '.jsonl'); if ($oldest === '' || $d < $oldest) $oldest = $d; }
+	$info['since'] = $oldest;
 	out($info);
 }
 

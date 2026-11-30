@@ -530,3 +530,5 @@ body { overflow-x: clip; }
 .dcs-lmap .leaflet-control-attribution { background: rgba(10, 14, 34, .75); color: var(--graphite); }
 .dcs-lmap .leaflet-control-attribution a { color: var(--rayleigh); }
 .dcs-hint { color: var(--graphite); font-size: 13px; margin: 0 0 10px; }
+.dcs-range-seg { display: inline-flex; margin: 0 0 12px; } .dcs-range-seg a { cursor: pointer; padding: 6px 12px; font-size: 13px; }
+.dcs-range span:nth-child(2) { color: var(--starlight); opacity: .7; }

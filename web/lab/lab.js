@@ -1246,16 +1246,19 @@ function dcsIsPseudo(r) { return /^B[1-4C]/.test((r.text || '').replace(/^[\s"`]
 function dcsFmt(v) { return v == null ? '–' : (Math.abs(v) >= 100 ? v.toFixed(1) : +v.toFixed(2)); }
 function dcsName(p) { return p.name ? p.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }) : 'Platform ' + p.addr; }
 
-function dcsSpark(points)
+var dcsShort = new Intl.DateTimeFormat([], { month: 'short', day: 'numeric' });
+function dcsSpark(points, from)
 {
-	var pts = points.filter(function (p) { return p.v != null; }).sort(function (a, b) { return a.t - b.t; });
+	// one point per time (overlapping reports repeat readings), inside the chosen window
+	var seen = {}, pts = points.filter(function (p) { if (p.v == null || (from && p.t < from) || seen[p.t]) return false; seen[p.t] = 1; return true; })
+		.sort(function (a, b) { return a.t - b.t; });
 	if (pts.length < 2) return '';
 	var t0 = pts[0].t, t1 = pts[pts.length - 1].t || t0 + 1, lo = Infinity, hi = -Infinity;
 	pts.forEach(function (p) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); });
 	if (hi == lo) { hi += 1; lo -= 1; }
 	var d = pts.map(function (p, i) { return (i ? 'L' : 'M') + ((p.t - t0) / ((t1 - t0) || 1) * 300).toFixed(1) + ' ' + (56 - (p.v - lo) / (hi - lo) * 52).toFixed(1); }).join(' ');
 	return '<svg class="dcs-spark" viewBox="0 0 300 60" preserveAspectRatio="none"><path d="' + d + '" fill="none" stroke="#5FD3C6" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>' +
-		'<div class="dcs-range"><span>' + dcsFmt(lo) + '</span><span>' + dcsFmt(hi) + '</span></div>';
+		'<div class="dcs-range"><span>' + esc(dcsShort.format(new Date(t0 * 1000))) + '</span><span>low ' + dcsFmt(lo) + ' · high ' + dcsFmt(hi) + '</span><span>' + esc(when(t1)) + '</span></div>';
 }
 
 function dcsHead(sub, active)
@@ -1351,10 +1354,13 @@ function dcsWatching(st)
 	timers.push(setInterval(function () { if (location.hash.replace(/^#\/?/, '') == 'dcs') { pageCleanup.forEach(function (f) { try { f(); } catch (e) {} }); pageCleanup = []; timers.forEach(clearInterval); timers = []; dcsWatching(st); } }, 2 * 60 * 1000));
 }
 
+var DCS_RANGES = [3, 7, 30];
+function dcsDays() { var d = 3; try { d = +localStorage.getItem('dcsDays') || 3; } catch (e) {} return DCS_RANGES.indexOf(d) >= 0 ? d : 3; }
 function dcsPlatform(st, addr)
 {
+	var days = dcsDays();
 	if (!document.getElementById('dcsPMap') && !document.querySelector('.dcs-raw')) main.innerHTML = '<p class="empty">Loading…</p>';
-	getJSON(DCS_API + '?a=platform&addr=' + addr + '&days=3').then(function (p)
+	getJSON(DCS_API + '?a=platform&addr=' + addr + '&days=' + days).then(function (p)
 	{
 		var series = {};
 		var labels = {};
@@ -1368,16 +1374,25 @@ function dcsPlatform(st, addr)
 			'<div class="al-grid"><section class="al-card"><h3><span>Platform</span><span>' + (p.watching ? 'Watching' : 'Not watched') + '</span></h3><dl class="dcs-info">' +
 			info.filter(function (x) { return x[1]; }).map(function (x) { return '<dt>' + x[0] + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('') + '</dl>' +
 			(p.lat != null ? '<div id="dcsPMap" class="dcs-lmap small"></div>' : '') + '</section>' +
-			'<section class="al-card"><h3><span>Last 3 days</span><span>' + p.reports.length + (p.reports.length == 1 ? ' report' : ' reports') + '</span></h3>' +
+			'<section class="al-card"><h3><span>Last ' + days + ' days</span><span>' + p.reports.length + (p.reports.length == 1 ? ' report' : ' reports') + '</span></h3>' +
+			'<div class="al-seg dcs-range-seg">' + DCS_RANGES.map(function (d) { return '<a data-d="' + d + '"' + (d == days ? ' class="on"' : '') + '>' + d + ' days</a>'; }).join('') + '</div>' +
+			(p.since && dcsTime(p.since + 'T00:00:00Z') > Date.now() / 1000 - days * 86400 ? '<p class="caption" style="margin:0 0 10px">Saved since ' + esc(dcsShort.format(new Date(p.since + 'T12:00:00Z'))) + '; the chart fills in as reports arrive.</p>' : '') +
 			(names.length ? '<div class="dcs-series">' + names.map(function (n)
 			{
 				var pts = series[n].slice().sort(function (a, b) { return b.t - a.t; });
-				return '<div class="dcs-s"><div class="dcs-s-h"><span>' + esc(labels[n]) + (labels[n] != n ? ' <small>' + esc(n) + '</small>' : '') + '</span><b>' + dcsFmt(pts[0].v) + '</b></div>' + dcsSpark(pts) + '</div>';
+				return '<div class="dcs-s"><div class="dcs-s-h"><span>' + esc(labels[n]) + (labels[n] != n ? ' <small>' + esc(n) + '</small>' : '') + '</span><b>' + dcsFmt(pts[0].v) + '</b></div>' + dcsSpark(pts, Date.now() / 1000 - days * 86400) + '</div>';
 			}).join('') + '</div>' + (anyCoded ? '<p class="caption" style="margin:12px 0 0">Readings matched to the NWS sensor list for this platform. Coded and fixed-point values assume two decimal places, as the NWS does; a few platforms use another scale.</p>' : '') : '<div class="dcs-none">' + (p.reports.length ? 'This platform’s reports are in a format that is not decoded yet; the raw reports are below.' : 'No reports saved yet.') + '</div>') +
 			'</section></div>' +
 			'<section class="al-card" style="margin-top:20px"><h3><span>Reports</span><span>newest first</span></h3><div class="dcs-raw">' +
 			p.reports.slice(0, 60).map(function (r) { return '<div><time>' + esc(when(dcsTime(r.time))) + '</time><code>' + esc(r.missed ? '(missed: no report in its time window)' : r.text) + '</code></div>'; }).join('') +
 			'</div></section></div>';
+		document.querySelectorAll('.dcs-range-seg a').forEach(function (b) { b.onclick = function (e)
+		{
+			e.preventDefault();
+			try { localStorage.setItem('dcsDays', b.dataset.d); } catch (x) {}
+			pageCleanup.forEach(function (f) { try { f(); } catch (x) {} }); pageCleanup = []; timers.forEach(clearInterval); timers = [];
+			dcsPlatform(st, addr);
+		}; });
 		if (p.lat != null) dcsLeaflet().then(function (L)
 		{
 			var el = document.getElementById('dcsPMap'); if (!el) return;
