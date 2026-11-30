@@ -103,5 +103,20 @@ journalctl -u groundstation-dcs.service -n 6 --no-pager -o cat || true
 # ---- restart goesproc
 svc="$(systemctl list-units --type=service --all --no-legend 2>/dev/null | awk '/goesproc/{print $1; exit}')"
 if [ -n "$svc" ]; then sudo systemctl restart "$svc" && ok "restarted $svc"
-else warn "restart goesproc yourself so it starts saving DCS reports"; fi
+else
+	# started some other way (rc.local, cron, screen): restart it with the same
+	# command line and folder; skip if something else restarts it for us
+	PID="$(pgrep -x goesproc | head -1)"
+	if [ -n "$PID" ]; then
+		CMD="$(ps -o args= -p "$PID")"; DIR="$(sudo readlink "/proc/$PID/cwd")"; OWNER="$(ps -o user= -p "$PID" | tr -d ' ')"
+		sudo kill "$PID"; sleep 5
+		if pgrep -x goesproc >/dev/null; then ok "goesproc restarted by your own startup"
+		else
+			(cd "$DIR" && sudo -u "$OWNER" nohup $CMD >/tmp/goesproc.log 2>&1 &)
+			sleep 2
+			if pgrep -x goesproc >/dev/null; then ok "restarted goesproc ($CMD, in $DIR); log: /tmp/goesproc.log"
+			else warn "goesproc did not start again - run it yourself: cd $DIR && $CMD"; fi
+		fi
+	else warn "goesproc is not running - start it as you normally do"; fi
+fi
 echo "DCS reports go to $DCS_DIR/messages/ (one file a day). Check: cat $DCS_DIR/status.json"
