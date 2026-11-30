@@ -130,6 +130,15 @@ land colors for late November. The clouds are the same live data.*
 
 *The Earth Lab's Dish alignment page on a phone: live signal quality from goesrecv five times a second, with the gold peak-hold marker. Turn the dish slowly; when the number falls after the peak, ease back to the marker. Tap Tone on to hear the signal instead of watching it.*
 
+### GOES DCS
+<img src="docs/images/dcs-watching.jpg" alt="Earth Lab DCS page: chosen river gauges and weather stations on an OpenStreetMap map, with their latest readings" width="720">
+
+*DCS → Watching: the platforms you chose on the map (teal = heard by your station) and each one's latest readings.*
+
+<img src="docs/images/dcs-platform.jpg" alt="DCS platform details for Lake Winnebago at Stockbridge: location map, 3/7/30-day trends and the raw reports" width="720">
+
+*One platform's page: where it is, 3, 7 or 30-day trends of every sensor, and the raw reports.*
+
 ### Ground Station HUD
 ![Ground Station HUD: signal lock, decoder gauges, Viterbi and packet-rate history, event log and Pi health](docs/images/ground-station-hud.jpg)
 *Live signal lock, decoder stats, Viterbi and packet-rate history, an
