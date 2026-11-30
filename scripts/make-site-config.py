@@ -295,6 +295,9 @@ def main():
     if net_dir:
         paths += "\nSWNET = " + net_dir
     city = a.city or (a.location.split(",")[0].upper() if a.location else "")
+    # Weather roundup office: Alaska's roundup covers the whole state and comes
+    # from Anchorage (AFC), whatever the local forecast office is.
+    rwr_orig = "AFCAK" if a.state.upper() == "AK" else a.orig
     with open(os.path.join(cfgdir, "config.ini"), "w", encoding="utf-8") as f:
         f.write("""; Written by scripts/make-site-config.py
 [general]
@@ -320,7 +323,7 @@ radarCode = {radar}
 stateAbbr = {state}
 wxZone = {wxzone}
 orig = {orig}
-rwrOrig = {orig}
+rwrOrig = {rwr}
 city = {city}
 lat = {lat}
 lon = {lon}
@@ -333,7 +336,7 @@ maxUserFiles = 1000
 {spacenet}""".format(spacenet=("\n[spaceweather]\n; downloaded only when someone presses the button on the Space Weather page\n"
                     "internet = true\nfolder = " + net_dir + "\n") if net_dir else "",
            name=a.name, theme=a.theme, data=data, nws=nws_sat, cats="\n".join(cats), paths=paths,
-           radar=a.radar, state=a.state, wxzone=a.wxzone, orig=a.orig, city=city,
+           radar=a.radar, state=a.state, wxzone=a.wxzone, orig=a.orig, city=city, rwr=rwr_orig,
            lat=a.lat, lon=a.lon, tz=a.timezone))
 
     # ---- station.ini (only if missing: it may hold the user's own settings/keys)

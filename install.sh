@@ -88,7 +88,17 @@ ask TZ_NAME    "Time zone" "$(cat /etc/timezone 2>/dev/null || timedatectl show 
 ask NWS_STATE  "US state for NWS products (2 letters)" "MD"
 ask NWS_ZONE   "NWS forecast zone (e.g. MDZ013, see weather.gov)" "${NWS_STATE}Z001"
 ask NWS_ORIG   "NWS office code + state (e.g. LWXMD)" "LWX${NWS_STATE}"
-ask RADAR      "EMWIN radar region (NTHES, STHES, GRTLK, SOUPLN, NTHRKY, STHRKY, UPRMIS, LWRMIS, PACNWS, PACSWS)" "NTHES"
+case "$NWS_STATE" in AK) __rdef=ALLAK;; HI) __rdef=ALLHI;; PR|VI) __rdef=ALLPR;; GU|MP) __rdef=ALLGU;; *) __rdef=NTHES;; esac
+RADAR_CODES="NTHES STHES GRTLK STHPL RCKNT RCKST UMSVY SMSVY PACNW PACSW ALLAK ALLHI ALLGU ALLPR REFUS ALLUS"
+if [ -z "${RADAR:-}" ] && [ "$NONINTERACTIVE" != 1 ]; then
+	echo "    EMWIN radar regions: NTHES Northeast, STHES Southeast, GRTLK Great Lakes, STHPL Southern Plains,"
+	echo "    RCKNT Northern Rockies, RCKST Southern Rockies, UMSVY Upper Mississippi, SMSVY Lower Mississippi,"
+	echo "    PACNW Pacific Northwest, PACSW Pacific Southwest, ALLAK Alaska, ALLHI Hawaii, ALLGU Guam,"
+	echo "    ALLPR Puerto Rico, REFUS / ALLUS whole US"
+fi
+ask RADAR      "EMWIN radar region (code from the list above)" "${PREV_RADAR:-$__rdef}"
+RADAR="$(echo "$RADAR" | tr '[:lower:]' '[:upper:]')"; RADAR="${RADAR#RAD}"
+case " $RADAR_CODES " in *" $RADAR "*) ;; *) warn "Unknown radar region '$RADAR' - using $__rdef"; RADAR=$__rdef;; esac
 ask DATA       "Folder for received imagery" "$DATA_DEFAULT"
 ask KEEP_DAYS  "Days of imagery to keep" "3"
 ask LOOPS      "Make 24-hour video loops? yes/no" "$([ $PI3 = 1 ] && echo no || echo yes)"
