@@ -1240,7 +1240,28 @@ function dcsLabelled(r, p)
 	}
 	return out;
 }
-function dcsValues(r, p) { return dcsParse(r) || dcsPseudo(r, p) || dcsLabelled(r, p) || dcsTable(r, p); }
+// "No reading" markers: platforms send values like -9.9, -99 or -999 when a sensor has
+// no data. Drop them, and drop values a sensor can't really have (negative oxygen,
+// humidity, battery, rain, wind...). Air and soil temperatures keep real readings like -9.9.
+var DCS_NEVER_NEG = /^(WO|WP|WC|WT|WV|XR|VB|BL|YL|PC|PP|PN|PR|US|UD|UG|UP|UR|RW|RI|RS|QR|QT|SD|SW|SF|MW|MS|MM|LS)/;
+var DCS_AIR_TEMP = /^(TA|TX|TN|TD|MT|TV|TS)/;
+function dcsClean(code, v)
+{
+	if (v == null || !isFinite(v)) return null;
+	code = String(code).toUpperCase();
+	var marker = [-9.9, -9.99, -99, -99.9, -99.99, -999, -999.9, -999.99, -9999].indexOf(Math.round(v * 100) / 100) >= 0;
+	if (DCS_AIR_TEMP.test(code)) return v <= -99 ? null : v;
+	if (marker) return null;
+	if (DCS_NEVER_NEG.test(code) && v < 0) return null;
+	if (/^TW/.test(code) && v < -2) return null;   // liquid water is never much below 0 °C
+	return v;
+}
+function dcsValues(r, p)
+{
+	var out = dcsParse(r) || dcsPseudo(r, p) || dcsLabelled(r, p) || dcsTable(r, p);
+	if (out) out.forEach(function (sr) { sr.points.forEach(function (pt) { pt.v = dcsClean(sr.code, pt.v); }); });
+	return out;
+}
 function dcsIsPseudo(r) { return /^B[1-4C]/.test((r.text || '').replace(/^[\s"`]+/, '')); }
 
 function dcsFmt(v) { return v == null ? '–' : (Math.abs(v) >= 100 ? v.toFixed(1) : +v.toFixed(2)); }
