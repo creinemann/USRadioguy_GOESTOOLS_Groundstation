@@ -1255,10 +1255,11 @@ function dcsSpark(points, from)
 	if (pts.length < 2) return '';
 	var t0 = pts[0].t, t1 = pts[pts.length - 1].t || t0 + 1, lo = Infinity, hi = -Infinity;
 	pts.forEach(function (p) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); });
+	var span = hi == lo ? 'steady at ' + dcsFmt(lo) : 'low ' + dcsFmt(lo) + ' · high ' + dcsFmt(hi);
 	if (hi == lo) { hi += 1; lo -= 1; }
 	var d = pts.map(function (p, i) { return (i ? 'L' : 'M') + ((p.t - t0) / ((t1 - t0) || 1) * 300).toFixed(1) + ' ' + (56 - (p.v - lo) / (hi - lo) * 52).toFixed(1); }).join(' ');
 	return '<svg class="dcs-spark" viewBox="0 0 300 60" preserveAspectRatio="none"><path d="' + d + '" fill="none" stroke="#5FD3C6" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>' +
-		'<div class="dcs-range"><span>' + esc(dcsShort.format(new Date(t0 * 1000))) + '</span><span>low ' + dcsFmt(lo) + ' · high ' + dcsFmt(hi) + '</span><span>' + esc(when(t1)) + '</span></div>';
+		'<div class="dcs-range"><span>' + esc(dcsShort.format(new Date(t0 * 1000))) + '</span><span>' + span + '</span><span>' + esc(when(t1)) + '</span></div>';
 }
 
 function dcsHead(sub, active)
