@@ -1149,6 +1149,50 @@ function dcsParse(r)
 	});
 	return out.length ? out : null;
 }
+// Pseudo-binary B reports ("B1D@O|@O|...H"): B, group, reading age, then every
+// value of the first sensor, then the second, ... 3 characters (18 bits, signed)
+// each, newest first, then one battery character. The sensor order comes from
+// the NWS HADS list (p.s = [[code, minutes between, offset, base, correction], ...]).
+// Values assume 2 decimal places, as the NWS and SatDump do.
+function dcsSix(c) { return c == '?' ? 63 : (c.charCodeAt(0) & 0x3f); }
+function dcsPseudo(r, p)
+{
+	var t = (r.text || '').replace(/^[\s"`]+/, ''), sensors = (p && p.s) || [];
+	var m = t.match(/^B([1-4C])(.)/);
+	if (!m || !sensors.length) return null;
+	var body = t.slice(3).split(' ')[0];
+	var battery = null;
+	if (m[1] != 'C' && body.length % 3 == 1) { battery = dcsSix(body.slice(-1)) * 0.234 + 10.6; body = body.slice(0, -1); }
+	var isBatt = function (sn) { return /^(VB|YB|BL)/.test(sn[0]); };
+	var tries = [sensors, sensors.filter(function (sn) { return !isBatt(sn); })], list = null;
+	for (var i = 0; i < tries.length && !list; i++) if (tries[i].length && body.length && body.length % (3 * tries[i].length) == 0) list = tries[i];
+	if (!list) return null;
+	var per = body.length / 3 / list.length, tx = dcsTime(r.time), age = dcsSix(m[2]), out = [];
+	list.forEach(function (sn, k)
+	{
+		var pts = [];
+		for (var j = 0; j < per; j++)
+		{
+			var c = body.substr((k * per + j) * 3, 3), v = null;
+			if (c != '///' && c.length == 3)
+			{
+				var n = (dcsSix(c[0]) << 12) | (dcsSix(c[1]) << 6) | dcsSix(c[2]);
+				if (n & 0x20000) n -= 0x40000;
+				// -131072 (the lowest 18-bit value) and -99999 mark a missing reading
+				v = (n == -131072 || n == -99999) ? null : n / 100;
+			}
+			pts.push({ t: tx - (age + j * (sn[1] || 0)) * 60, v: v });
+		}
+		var code = sn[0].substr(0, 2), same = list.filter(function (x) { return x[0] == sn[0]; }).length > 1;
+		var nth = list.slice(0, k + 1).filter(function (x) { return x[0] == sn[0]; }).length;
+		out.push({ code: sn[0] + (same ? '#' + nth : ''), label: (SHEF[code] || sn[0]) + (same && nth > 1 ? ' (' + nth + ')' : ''), points: pts, coded: true });
+	});
+	if (battery != null && !out.some(function (o) { return /^(VB|YB|BL)/.test(o.code); }))
+		out.push({ code: 'BATT', label: 'Battery', points: [{ t: tx, v: Math.round(battery * 100) / 100 }], coded: true });
+	return out;
+}
+function dcsValues(r, p) { return dcsParse(r) || dcsPseudo(r, p); }
+
 function dcsFmt(v) { return v == null ? '–' : (Math.abs(v) >= 100 ? v.toFixed(1) : +v.toFixed(2)); }
 function dcsName(p) { return p.name ? p.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }) : 'Platform ' + p.addr; }
 
@@ -1246,7 +1290,7 @@ function dcsWatching(st)
 		}).catch(function () {});
 		box.innerHTML = w.platforms.map(function (p)
 		{
-			var r = p.latest, vals = r ? dcsParse(r) : null;
+			var r = p.latest, vals = r ? dcsValues(r, p) : null;
 			var body = !r ? '<div class="dcs-none">No report saved yet</div>' :
 				vals ? '<div class="dcs-vals">' + vals.slice(0, 4).map(function (s) { return '<div><span>' + esc(s.label) + '</span><b>' + dcsFmt(s.points[0].v) + '</b></div>'; }).join('') + '</div>' :
 				'<div class="dcs-none">Coded data (pseudo-binary)</div>';
@@ -1264,7 +1308,8 @@ function dcsPlatform(st, addr)
 	{
 		var series = {};
 		var labels = {};
-		p.reports.forEach(function (r) { (dcsParse(r) || []).forEach(function (s) { labels[s.code] = s.label; (series[s.code] = series[s.code] || []).push.apply(series[s.code], s.points); }); });
+		var anyCoded = false;
+		p.reports.forEach(function (r) { (dcsValues(r, p) || []).forEach(function (s) { if (s.coded) anyCoded = true; labels[s.code] = s.label; (series[s.code] = series[s.code] || []).push.apply(series[s.code], s.points); }); });
 		var names = Object.keys(series), last = p.reports[0];
 		var info = [['NESDIS address', p.addr], ['NWS id', p.id], ['Owner', p.owner], ['Location', p.lat != null ? p.lat.toFixed(3) + ', ' + p.lon.toFixed(3) : ''],
 			['Sensors', (p.pe || []).join(' ')], ['Channel', last ? last.ch + ' · ' + last.sc + ' · ' + last.baud + ' bd' : (p.heard ? p.heard.ch : '')],
@@ -1278,7 +1323,7 @@ function dcsPlatform(st, addr)
 			{
 				var pts = series[n].slice().sort(function (a, b) { return b.t - a.t; });
 				return '<div class="dcs-s"><div class="dcs-s-h"><span>' + esc(labels[n]) + (labels[n] != n ? ' <small>' + esc(n) + '</small>' : '') + '</span><b>' + dcsFmt(pts[0].v) + '</b></div>' + dcsSpark(pts) + '</div>';
-			}).join('') + '</div>' : '<div class="dcs-none">' + (p.reports.length ? 'This platform sends coded (pseudo-binary) data; the raw reports are below.' : 'No reports saved yet.') + '</div>') +
+			}).join('') + '</div>' + (anyCoded ? '<p class="caption" style="margin:12px 0 0">Decoded from coded (pseudo-binary) reports using the NWS sensor list. Values assume two decimal places, as the NWS does; a few platforms use another scale.</p>' : '') : '<div class="dcs-none">' + (p.reports.length ? 'This platform sends coded (pseudo-binary) data that the NWS sensor list does not describe; the raw reports are below.' : 'No reports saved yet.') + '</div>') +
 			'</section></div>' +
 			'<section class="al-card" style="margin-top:20px"><h3><span>Reports</span><span>newest first</span></h3><div class="dcs-raw">' +
 			p.reports.slice(0, 60).map(function (r) { return '<div><time>' + esc(when(dcsTime(r.time))) + '</time><code>' + esc(r.missed ? '(missed: no report in its time window)' : r.text) + '</code></div>'; }).join('') +

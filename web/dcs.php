@@ -156,6 +156,7 @@ function platformInfo($plats, $addr, $heard)
 	$h = $heard[$addr] ?? null;
 	return ['addr' => $addr, 'id' => $p['id'] ?? '', 'name' => $p['name'] ?? '', 'state' => $p['state'] ?? '',
 		'owner' => $p['owner'] ?? '', 'lat' => $p['lat'] ?? null, 'lon' => $p['lon'] ?? null, 'pe' => $p['pe'] ?? [],
+		's' => $p['s'] ?? [],
 		'heard' => $h ? ['n' => $h['n'], 'last' => $h['last'], 'sig' => $h['sig'], 'ch' => $h['ch']] : null];
 }
 
