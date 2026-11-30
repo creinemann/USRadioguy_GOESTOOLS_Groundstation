@@ -88,7 +88,21 @@ ask TZ_NAME    "Time zone" "$(cat /etc/timezone 2>/dev/null || timedatectl show 
 ask NWS_STATE  "US state for NWS products (2 letters)" "MD"
 ask NWS_ZONE   "NWS forecast zone (e.g. MDZ013, see weather.gov)" "${NWS_STATE}Z001"
 ask NWS_ORIG   "NWS office code + state (e.g. LWXMD)" "LWX${NWS_STATE}"
-case "$NWS_STATE" in AK) __rdef=ALLAK;; HI) __rdef=ALLHI;; PR|VI) __rdef=ALLPR;; GU|MP) __rdef=ALLGU;; *) __rdef=NTHES;; esac
+# suggested radar region for the state (just the default answer: any region can be chosen)
+case "$(echo "$NWS_STATE" | tr '[:lower:]' '[:upper:]')" in
+	ME|NH|VT|MA|RI|CT|NY|NJ|PA|DE|MD|DC|VA|WV) __rdef=NTHES;;
+	NC|SC|GA|FL)                               __rdef=STHES;;
+	MI|OH|IN|IL|WI|KY)                         __rdef=GRTLK;;
+	TX|OK|KS)                                  __rdef=STHPL;;
+	MT|ID|WY)                                  __rdef=RCKNT;;
+	CO|UT|AZ|NM)                               __rdef=RCKST;;
+	MN|IA|MO|NE|ND|SD)                         __rdef=UMSVY;;
+	AR|LA|MS|AL|TN)                            __rdef=SMSVY;;
+	WA|OR)                                     __rdef=PACNW;;
+	CA|NV)                                     __rdef=PACSW;;
+	AK) __rdef=ALLAK;; HI) __rdef=ALLHI;; PR|VI) __rdef=ALLPR;; GU|MP|AS) __rdef=ALLGU;;
+	*)  __rdef=ALLUS;;
+esac
 RADAR_CODES="NTHES STHES GRTLK STHPL RCKNT RCKST UMSVY SMSVY PACNW PACSW ALLAK ALLHI ALLGU ALLPR REFUS ALLUS"
 if [ -z "${RADAR:-}" ] && [ "$NONINTERACTIVE" != 1 ]; then
 	echo "    EMWIN radar regions: NTHES Northeast, STHES Southeast, GRTLK Great Lakes, STHPL Southern Plains,"
