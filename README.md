@@ -28,7 +28,7 @@ Quick version:
    then `sudo reboot`.
 5. Open `http://<your-pi-ip>/` or `/lab/` in any browser on your network.
 
-> NOTE: AI (Claude) was used to help streamline and check code.
+> NOTE: AI (Claude) was used to help test, streamline and compact code.
 
 ## ☕ Help keep USRadioguy on the air
 Everything here is **free**: the software, the install script, the color
