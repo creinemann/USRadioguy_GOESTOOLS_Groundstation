@@ -176,7 +176,7 @@ function renderOverview()
 	'</section>' +
 	'<div class="now">' +
 		'<section aria-labelledby="nWx"><h2 class="h3" id="nWx">Weather now</h2><div id="nowWx"><p class="caption">Reading the latest observation…</p></div></section>' +
-		'<section aria-labelledby="nRadar"><h2 class="h3" id="nRadar">Radar, last 24 hours</h2><div class="media" id="nowRadar"></div><p class="caption">Great Lakes composite, received over EMWIN.</p></section>' +
+		'<section aria-labelledby="nRadar"><h2 class="h3" id="nRadar">Radar, last 24 hours</h2><div class="media" id="nowRadar"></div><p class="caption">' + esc(radarCaption()) + ', received over EMWIN.</p></section>' +
 		'<section aria-labelledby="nRx"><h2 class="h3" id="nRx">Receivers</h2><div id="nowRx"></div><p class="caption"><a href="#/receivers">Signal details</a></p></section>' +
 		'<section aria-labelledby="nSun"><h2 class="h3" id="nSun">The Sun</h2><div class="sun" id="nowSun"></div><p class="caption" id="nowSunCap"></p></section>' +
 	'</div>';
@@ -269,6 +269,19 @@ function nowWeather()
 	}).catch(function () { document.getElementById('nowWx').innerHTML = '<p class="caption">The local observation is not available right now.</p>'; });
 }
 function titleCase(s) { return String(s || '').toLowerCase().replace(/\b\w/g, function (c) { return c.toUpperCase(); }); }
+
+// The radar the visitor chose in Local settings (5-letter EMWIN code, e.g. GRTLK, ALLAK)
+var RADAR_NAMES = { NTHES: 'Northeast', STHES: 'Southeast', GRTLK: 'Great Lakes', STHPL: 'Southern Plains', RCKNT: 'Northern Rockies',
+	RCKST: 'Southern Rockies', UMSVY: 'Upper Mississippi Valley', SMSVY: 'Lower Mississippi Valley', PACNW: 'Pacific Northwest',
+	PACSW: 'Pacific Southwest', ALLAK: 'Alaska', ALLHI: 'Hawaii', ALLGU: 'Guam', ALLPR: 'Puerto Rico', REFUS: 'United States', ALLUS: 'United States' };
+function radarCaption(still)
+{
+	var c = String((config && config.radarCode) || '').toUpperCase(), n = '';
+	var em = config && config.categories && config.categories.emwin;
+	if (em && c) Object.keys(em.data).some(function (k) { var d = em.data[k]; if (String(d.filter || '').toUpperCase() == 'RAD' + c && d.title) { n = String(d.title).replace(/^US\s+/, '').replace(/\s*Radar$/i, ''); return true; } });
+	n = n || RADAR_NAMES[c] || c || 'Local';
+	return n + ' radar ' + (still ? 'composite' : 'composite, last 24 hours');
+}
 
 function nowRadar()
 {
@@ -667,14 +680,23 @@ function renderWeather()
 	main.innerHTML =
 	'<header class="page-head"><h1 class="display">Local weather</h1><p class="lede">The latest National Weather Service observation and forecast, received by satellite over EMWIN rather than the internet.</p></header>' +
 	'<div class="wx"><div id="wxNow"><p class="caption">Reading the latest observation…</p></div>' +
-	'<div><div class="media" id="wxRadar" style="aspect-ratio:16/11"></div><p class="caption">Great Lakes radar composite, last 24 hours.</p></div></div>' +
-	'<h2 class="h2" style="margin-top:40px">The week ahead</h2><div class="week" id="wxWeek"></div>';
+	'<div><div class="media" id="wxRadar" style="aspect-ratio:16/11"></div><p class="caption" id="wxRadarCap">' + esc(radarCaption()) + '</p></div></div>' +
+	'<h2 class="h2" style="margin-top:40px" id="wxWeekHead">The week ahead</h2><div class="week" id="wxWeek"></div>';
 
 	var v = config.localRadarVideo, rb = document.getElementById('wxRadar');
 	if (v) { rb.innerHTML = '<video muted loop autoplay playsinline controls aria-label="Radar loop"></video>'; rb.querySelector('video').src = API.video(v); }
 
 	getJSON(API.weather).then(function (w)
 	{
+		// no radar loop made for this radar: show its newest image instead
+		var imgs = (w.localRadarMetadata && w.localRadarMetadata.images) || [];
+		if (!v && imgs.length)
+		{
+			var last = imgs[imgs.length - 1];
+			rb.innerHTML = '<img alt="Radar" style="width:100%;height:100%;object-fit:contain" src="../dataHandler.php?type=localRadarData&timestamp=' + enc(last.timestamp) + '">';
+			document.getElementById('wxRadarCap').textContent = radarCaption(true) + ', ' + when(last.timestamp) + '.';
+		}
+		else if (!v) rb.innerHTML = '<p class="empty">No radar images for this location yet</p>';
 		document.getElementById('wxNow').innerHTML =
 			'<div class="reading">' + esc(w.temp || '–') + '<small>°F</small></div>' +
 			'<p class="h3" style="margin-top:10px">' + esc(wxWords(w.weatherDesc)) + '</p>' +
@@ -682,10 +704,22 @@ function renderWeather()
 			'<dl class="facts">' +
 				'<dt>Wind</dt><dd>' + (w.wind ? esc(w.windDirection + ' ' + w.wind + ' mph') : 'Calm') + (w.windGust && w.windGust != 'N/A' ? ', gusts ' + esc(w.windGust.toLowerCase()) : '') + '</dd>' +
 				'<dt>Humidity</dt><dd>' + esc(w.humidity || '–') + '%</dd>' +
-				'<dt>Dew point</dt><dd>' + esc(w.dewPoint || '–') + '°F</dd>' +
+				(w.dewPoint ? '<dt>Dew point</dt><dd>' + esc(w.dewPoint) + '°F</dd>' : '') +
 				'<dt>Pressure</dt><dd>' + esc(pressure(w.pressure)) + '</dd>' +
+				(w.remarks ? '<dt>Remarks</dt><dd>' + esc(w.remarks) + '</dd>' : '') +
 			'</dl>' +
 			(w.summary ? '<div class="discussion">' + plainParas(w.summary).map(function (t, i) { return '<p' + (i == 0 ? ' class="caption"' : '') + '>' + esc(t) + '</p>'; }).join('') + '</div>' : '');
+		// no Point Forecast Matrix for this area: use the zone forecast's periods
+		var periods = w.forecast && typeof w.forecast == 'object' ? Object.keys(w.forecast) : [];
+		if (!(w.sevenDayForcast || []).length && periods.length)
+		{
+			document.getElementById('wxWeekHead').textContent = 'The forecast';
+			document.getElementById('wxWeek').innerHTML = periods.slice(0, 8).map(function (p) {
+				return '<div><div class="day">' + esc(titleCase(p)) + '</div><div class="pop" style="white-space:normal">' + esc(String(w.forecast[p]).trim()) + '</div></div>';
+			}).join('');
+			return;
+		}
+		if (!(w.sevenDayForcast || []).length) { document.getElementById('wxWeek').innerHTML = '<p class="caption">No forecast received for this location yet.</p>'; return; }
 		document.getElementById('wxWeek').innerHTML = (w.sevenDayForcast || []).map(function (d) {
 			var pop = Math.max(+d.amPrecip || 0, +d.pmPrecip || 0);
 			return '<div><div class="day">' + esc(dayName(d.date)) + '</div>' +

@@ -165,12 +165,79 @@ if($sendCookie)
 //Set the specified timezone
 date_default_timezone_set($currentSettings[$selectedProfile]['timezone']);
 
+// Weather roundups (RWR). Most offices send one per state with lines that
+// start with the city name ("RWRMKXWI"). Alaska is different: Anchorage (AFC)
+// sends one roundup for the whole state ("RWRAK"), and its lines start with the
+// station ID ("PAJN Juneau  Cloudy  55  86  Calm  29.83  ..."). These helpers
+// give Alaska a normal 5-character code (AFCAK) from the issuing office.
+function rwrCodeFromFile($file)
+{
+	$base = basename($file);
+	if(preg_match('/-RWR([A-Z0-9]{3})([A-Z]{2})\.TXT$/i', $base, $m)) return strtoupper($m[1] . $m[2]);
+	if(preg_match('/-RWR[A-Z0-9_]{1,3}?([A-Z]{2})\.TXT$/i', $base, $m))
+	{
+		$parts = explode("_", $base);
+		if(count($parts) > 1 && preg_match('/^[A-Z]{4}\d\d[A-Z]([A-Z]{3})/i', $parts[1], $w)) return strtoupper($w[1] . $m[1]);
+	}
+	return "";
+}
+function rwrProduct($rwrOrig)
+{
+	$orig = preg_quote(substr($rwrOrig, 0, 3), "/");
+	$state = preg_quote(substr($rwrOrig, 3, 2), "/");
+	return "(RWR$orig$state|[A-Z]{4}\d\d[A-Z]$orig\d{6}_.*-RWR[A-Z0-9_]{1,3}?$state\.TXT)";
+}
+// One roundup line: city lines ("MADISON  CLOUDY  34 28 79 W8  30.12R") or
+// station-ID lines (Alaska). Returns null if the line is not for $city.
+function rwrLine($line, $city, $ak = false)
+{
+	$t = trim($line, "* \n\r\t\v\x00");
+	if($city === "" || $t === "") return null;
+	if($ak && preg_match('/^([A-Z][A-Z0-9]{3}) (.*)$/', $t, $m) && preg_match('/^\S/', $m[2]))
+	{
+		// Alaska layout: ID(5) City(17) Weather(16) Temp Rh Wind Press [Chill] Vis
+		$raw = rtrim($line, "\r\n");
+		$cityName = trim(substr($raw, 5, 17));
+		if(strcasecmp($cityName, $city) !== 0 && strcasecmp($m[1], $city) !== 0) return null;
+		$weather = trim(substr($raw, 22, 16));
+		$rest = preg_split('/\s+/', trim(substr($raw, 38)));
+		if(stripos($weather, "NOT AVBL") !== false || count($rest) < 4) return ['notAvailable' => true];
+		$weather = trim(preg_replace('/(?<=[a-z])(?=[A-Z])/', ' ', $weather));
+		$remarks = [];
+		if(count($rest) >= 6) $remarks[] = "Wind chill " . $rest[4];
+		$vis = preg_replace('/^(\d)(\d\/\d)$/', '$1 $2', end($rest));
+		if(count($rest) >= 5) $remarks[] = "Visibility " . $vis . " mi";
+		return ['weather' => strtoupper($weather), 'temp' => $rest[0], 'dewPoint' => "", 'humidity' => $rest[1],
+			'wind' => $rest[2], 'pressure' => $rest[3], 'remarks' => implode(", ", $remarks)];
+	}
+	if(stripos($t, $city) !== 0) return null;
+	return ['classic' => $t];
+}
+
+// Wind like "NW12", "SW15G25", "CALM" (Alaska: "Calm", "NE08")
+function rwrWind($w, &$returnData)
+{
+	$w = strtoupper(trim((string)$w));
+	$returnData['windDirection'] = "";
+	$returnData['windGust'] = "N/A";
+	if($w == "CALM" || $w == "") { $returnData['wind'] = 0; return; }
+	if(preg_match('/^([A-Z]*)(\d+)(?:G(\d+))?/', $w, $m))
+	{
+		$returnData['windDirection'] = $m[1];
+		$returnData['wind'] = (string)intval($m[2]);
+		if(isset($m[3]) && $m[3] !== "") $returnData['windGust'] = intval($m[3]) . " MPH";
+		return;
+	}
+	$returnData['wind'] = $w;
+}
+
 //Let the fun begin!
 if(!array_key_exists('type', $_GET)) die();
 if($_GET['type'] == "preload")
 {
 	$preloadData = [];
 	$preloadData['localRadarVideo'] = "";
+	$preloadData['radarCode'] = $currentSettings[$selectedProfile]['radarCode'] ?? "";
 	if(array_key_exists('emwin', $config['categories']) && array_key_exists('radarCode', $currentSettings[$selectedProfile]))
 	{
 		foreach($config['categories']['emwin']['data'] as $value)
@@ -772,8 +839,10 @@ elseif($_GET['type'] == "settings")
 				}
 				if(strpos($thisFile, "-RWR") !== false)
 				{
-					$dropdownList['stateAbbr'][] = substr($thisFile, -6, 2); //Probably redundant
-					$allRwrOrig[] = substr($thisFile, -9, 5);
+					$rwrCode = rwrCodeFromFile($thisFile);
+					if($rwrCode == "") continue;
+					$dropdownList['stateAbbr'][] = substr($rwrCode, 3, 2); //Probably redundant
+					$allRwrOrig[] = $rwrCode;
 				}
 			}
 			
@@ -825,21 +894,30 @@ elseif($_GET['type'] == "settings")
 			
 		case "city":
 			if(!preg_match("/^[A-Z0-9]{5}$/", $_GET['rwrOrig'])) break;
-			$localRwrPath = findNewestEMWIN(scandir_recursive($config['general']['emwinPath'], $config['general']['fastEmwin']), "RWR".$_GET['rwrOrig']);
+			$localRwrPath = findNewestEMWIN(scandir_recursive($config['general']['emwinPath'], $config['general']['fastEmwin']), rwrProduct($_GET['rwrOrig']));
 			if($localRwrPath == "") break;
 			
 			$localRwrArr = file($localRwrPath);
-			$currentlyDecoding = false;
+			$currentlyDecoding = $akRoundup = false;
 			foreach($localRwrArr as $thisLine)
 			{
-				if(stripos($thisLine, "CITY") === 0)
+				if(stripos($thisLine, "CITY") === 0 || preg_match('/^ID\s+CITY\b/i', $thisLine))
 				{
 					$currentlyDecoding = true;
+					$akRoundup = stripos($thisLine, "ID") === 0;
 					continue;
 				}
 				if(strpos($thisLine, "$$") === 0 || stripos($thisLine, "STATION/POSITION") === 0)
 				{
 					$currentlyDecoding = false;
+					continue;
+				}
+				// Alaska: "PAJN Juneau   Cloudy ..." - offer the city name; other lines
+				// there are section names (N.SLOPE/NORTHWEST, ...), not cities
+				if($currentlyDecoding && $akRoundup)
+				{
+					if(preg_match('/^[A-Z][A-Z0-9]{3} \S/', $thisLine))
+						$dropdownList[] = trim(preg_replace("/[^A-Za-z0-9 \-.]/", "", substr($thisLine, 5, 17)));
 					continue;
 				}
 				if(trim($thisLine) == "" || stripos($thisLine, "...") === 0 || stripos($thisLine, "6HR ") === 0) continue;
@@ -1421,11 +1499,12 @@ elseif($_GET['type'] == "weatherJSON")
 	if(array_key_exists('radarCode', $currentSettings[$selectedProfile]))
 	{
 		$returnData['localRadarMetadata']['title'] = "Local Composite Weather Radar";
+		$returnData['radarCode'] = $currentSettings[$selectedProfile]['radarCode'];
 		$returnData['localRadarMetadata']['images'] = findMetadataEMWIN($allEmwinFiles, "RAD" . $currentSettings[$selectedProfile]['radarCode'] . ".GIF");
 	}
 	
 	//Current Weather Conditions
-	$rwrFile = findNewestEMWIN($allEmwinFiles, "RWR".$currentSettings[$selectedProfile]['rwrOrig']);
+	$rwrFile = findNewestEMWIN($allEmwinFiles, rwrProduct($currentSettings[$selectedProfile]['rwrOrig']));
 	if($rwrFile != "" && $currentSettings[$selectedProfile]['city'] != "")
 	{
 		$data = file($rwrFile);
@@ -1440,9 +1519,28 @@ elseif($_GET['type'] == "weatherJSON")
 				continue;
 			}
 			
-			$trimmedLine = trim($thisLine, "* \n\r\t\v\x00");
-			if(stripos($trimmedLine, $currentSettings[$selectedProfile]['city']) === 0)
+			if(preg_match('/^ID\s+CITY\b/i', trim($thisLine))) { $akRoundup = true; continue; }
+			$rwr = rwrLine($thisLine, $currentSettings[$selectedProfile]['city'], !empty($akRoundup));
+			if($rwr !== null && isset($rwr['notAvailable']))
 			{
+				$returnData['weatherDesc'] = "Not Available";
+				break;
+			}
+			if($rwr !== null && isset($rwr['weather']))
+			{
+				// Alaska layout: no dew point; wind chill and visibility go in remarks
+				$returnData['weatherDesc'] = $rwr['weather'];
+				$returnData['temp'] = $rwr['temp'];
+				$returnData['dewPoint'] = "";
+				$returnData['humidity'] = $rwr['humidity'];
+				$returnData['pressure'] = $rwr['pressure'];
+				$returnData['remarks'] = $rwr['remarks'];
+				rwrWind(strtoupper($rwr['wind']), $returnData);
+				break;
+			}
+			if($rwr !== null && isset($rwr['classic']))
+			{
+				$trimmedLine = $rwr['classic'];
 				$currentConditionParts = preg_split("/[ ]+/", trim(substr($trimmedLine, 15)));
 				if($currentConditionParts[0]." ".$currentConditionParts[1] == "NOT AVBL")
 				{
@@ -1469,26 +1567,7 @@ elseif($_GET['type'] == "weatherJSON")
 				$returnData['pressure'] = $currentConditionParts[5];
 				$returnData['remarks'] = (count($currentConditionParts) > 6 ? implode(" ", array_slice($currentConditionParts, 6)) : "");
 				
-				if($currentConditionParts[4] == "CALM")
-				{
-					$returnData['wind'] = 0;
-					$returnData['windDirection'] = "";
-				}
-				else
-				{
-					$returnData['windDirection'] = "";
-					for($i = strlen($currentConditionParts[4]) - 1; $i >= 0; $i--)
-					{
-						if(preg_match("/[0-9]+/", substr($currentConditionParts[4], 0, $i)) === 1) continue;
-						$returnData['windDirection'] = substr($currentConditionParts[4], 0, $i);
-						$noGust = explode("G", substr($currentConditionParts[4], $i));
-						break;
-					}
-					
-					$returnData['wind'] = $noGust[0];
-					if(count($noGust) == 1) $returnData['windGust'] = "N/A";
-					else $returnData['windGust'] = $noGust[1] . " MPH";
-				}
+				rwrWind($currentConditionParts[4], $returnData);
 				
 				break;
 			}
