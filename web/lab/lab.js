@@ -1121,7 +1121,7 @@ var SHEF = {
 	TA: 'Air temp', TX: 'Max temp', TN: 'Min temp', TW: 'Water temp', TD: 'Dew point', XR: 'Humidity',
 	US: 'Wind speed', UD: 'Wind direction', UG: 'Wind gust', UP: 'Peak wind', PA: 'Pressure',
 	SD: 'Snow depth', SW: 'Snow water', MW: 'Soil moisture', MS: 'Soil moisture', TV: 'Soil temp', TS: 'Soil temp',
-	RW: 'Solar', RI: 'Solar', VB: 'Battery', BL: 'Battery', YL: 'Battery', WC: 'Conductivity', WP: 'pH', WO: 'Oxygen', WT: 'Turbidity'
+	RW: 'Solar', RI: 'Solar', MT: 'Fuel temp', MM: 'Fuel moisture', UR: 'Peak wind direction', TD: 'Dew point', VB: 'Battery', BL: 'Battery', YL: 'Battery', WC: 'Conductivity', WP: 'pH', WO: 'Oxygen', WT: 'Turbidity'
 };
 function dcsTime(s) { return s ? Date.parse(s) / 1000 : 0; }
 function dcsMissing(v) { return !isFinite(v) || v <= -9999 || v >= 99999; }
