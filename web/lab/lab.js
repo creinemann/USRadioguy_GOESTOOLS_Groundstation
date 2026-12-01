@@ -1219,6 +1219,8 @@ function dcsTable(r, p)
 	if (!lines.length || !lines.every(function (x) { return /^[-+\d.\sM\/]+$/.test(x); })) return null;
 	var rows = lines.map(function (x) { return x.split(/\s+/); });
 	if (rows.length > list.length && fixed) { var extra = rows.splice(list.length); extra.forEach(function (e) { rows[list.length - 1] = rows[list.length - 1].concat(e); }); }
+	// one value per line with extra lines at the end (sensors the NWS doesn't list): read the listed ones
+	if (rows.length > list.length && !fixed && rows.every(function (x) { return x.length == 1; })) rows = rows.slice(0, list.length);
 	if (rows.length != list.length) return null;
 	var tx = dcsTime(r.time);
 	return list.map(function (sn, k) { return dcsSeries(sn, rows[k].map(function (t) { return dcsNum(t, fixed); }), tx, k, list); });
