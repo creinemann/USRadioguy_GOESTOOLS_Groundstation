@@ -326,7 +326,7 @@ DCS platform reports?"*. Answer **yes** and:
 
 * goesproc saves the platforms you choose (and only those: the whole
   stream is about 150 MB a day) to `<imagery folder>/goes19/dcs/`
-  (or `goes18/dcs/`), one file a day, kept for 35 days.
+  (or `goes18/dcs/`), one file a day, kept for 35 days (`keep_days`).
 * The Pi downloads the NWS HADS platform list (locations and sensors)
   now and once a week. **This needs the Pi to reach the internet.**
 * To start with, it keeps **river and rain platforms within 100 km** of
@@ -337,12 +337,30 @@ DCS platform reports?"*. Answer **yes** and:
   up the new choice by itself, with no restart.
 * Changes can only be made from a browser on your own network; through
   a tunnel or proxy the page is read-only.
-* **DCS → Watching** shows each platform's latest readings; tap one for
-  its details, a 3-day trend of each sensor and the raw reports.
+* **Add by address:** type any GOES platform address (8 characters) to
+  keep it too, even outside your area or missing from the NWS list, with
+  your own name and location for it if you know them.
+* **DCS → Watching** shows your platforms on an OpenStreetMap map with
+  each one's latest readings; tap one for its location, 3, 7 or 30-day
+  charts of every sensor and the raw reports. Pages refresh every 2
+  minutes.
 
-Values are shown as each platform sends them. Plain-text (SHEF style)
-reports are split into readings; coded "pseudo-binary" reports are shown
-raw, since decoding them needs each platform's own table.
+**How reports are read.** Platforms use many formats. The page turns
+these into named readings:
+
+| Format | Example | How |
+|---|---|---|
+| Plain text (SHEF style) | `:HG 15 #15 4.31 4.30` | codes and values are in the message |
+| Pseudo-binary B1–B4 | `B1D@O\|@O\|…` | 3-character values, sensor after sensor, in the order of the platform's NWS (HADS) sensor list |
+| Pseudo-binary BST | `BST@RX@Lw@z@…` | values grouped by time, NWS sensors first in each group |
+| Number lists and tables | `40.12 / 004 / 167 …` (RAWS), Corps of Engineers tables | one line per NWS sensor |
+| USCRN climate stations | long report, no header | air temperature (average of three thermometers), humidity, surface temperature, wind, solar and wetness, matched against NCEI's published values; rain isn't shown |
+
+Coded values assume two decimal places, as the NWS does; a few
+platforms use another scale. "No reading" markers (-9.9, -99, -999…) and
+impossible values are left out. About half of all DCS reports become
+readings this way; the rest come from platforms that aren't in the NWS
+list or use their own formats, and are shown raw.
 
 Already running goestools without this installer? Add only DCS with
 (LAT/LON = your station, for the first choice of platforms):
