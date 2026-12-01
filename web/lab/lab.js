@@ -168,6 +168,7 @@ function renderOverview()
 			'<div class="timeline" id="heroTimeline"></div>' +
 			'<div class="hero-actions" id="heroActions"></div>' +
 			'<p class="status-line" id="heroStatus"><span class="dot"></span><span>Checking the receiver…</span></p>' +
+			'<div class="hero-rx" id="heroRx"></div>' +
 		'</div>' +
 		'<figure class="plate intro" style="margin:0">' +
 			'<div class="disk" id="heroDisk"><span class="loading">Loading the latest image…</span></div>' + plateRing() +
@@ -333,6 +334,18 @@ function nowReceivers()
 			var g = all[RECEIVERS.findIndex(function (r) { return r.id == (SATS[state.sat].rx || state.sat); })], st = rxState(g);
 			line.innerHTML = '<span class="dot ' + st.cls + '"></span><span>' + esc(SATS[state.sat].name) + ' receiver: ' + st.word.toLowerCase() +
 				(g && g.decoder && g.decoder.packetsPerSec ? ', ' + fmt(g.decoder.packetsPerSec) + ' packets a second' : '') + '</span>';
+		}
+		// small signal gauge for the receiver behind the satellite on show (Himawari comes in on GOES-18's)
+		var hr = document.getElementById('heroRx');
+		if (hr)
+		{
+			var rxId = SATS[state.sat].rx || state.sat, rx = RECEIVERS.find(function (r) { return r.id == rxId; }), gg = all[RECEIVERS.indexOf(rx)], sg = rxState(gg), dd = (gg && gg.decoder) || {};
+			if (hr.dataset.rx != rxId)
+			{
+				hr.dataset.rx = rxId;
+				hr.innerHTML = rxGaugeHTML('hero', rxId) + '<p class="caption">Signal quality on the ' + esc(rx ? rx.sat : '') + ' dish' + (state.sat == 'himawari' ? ', which also brings in Himawari-9' : '') + '. Tap the gauge for <a href="#/align/' + enc(rxId) + '">Dish alignment</a>.</p>';
+			}
+			rxGaugeSet('hero', dd.packets > 0 && dd.viterbiAvg != null ? Math.max(0, Math.min(100, (1100 - dd.viterbiAvg) / 10)) : 0, sg.cls);
 		}
 	});
 }
@@ -772,10 +785,10 @@ function rxGaugeArc()
 	var p = function (f) { var a = a0 + span * f; return (cx + R * Math.cos(a)).toFixed(2) + ' ' + (cy + R * Math.sin(a)).toFixed(2); };
 	return 'M ' + p(0) + ' A ' + R + ' ' + R + ' 0 1 1 ' + p(1);
 }
-function rxGaugeHTML(id)
+function rxGaugeHTML(id, target)
 {
 	var arc = rxGaugeArc();
-	return '<a class="rx-gauge" href="#/align/' + enc(id) + '" title="Open Dish alignment" aria-label="Signal quality, open Dish alignment">' +
+	return '<a class="rx-gauge" href="#/align/' + enc(target || id) + '" title="Open Dish alignment" aria-label="Signal quality, open Dish alignment">' +
 		'<svg viewBox="0 0 120 104"><defs><linearGradient id="rxG_' + id + '" x1="0" x2="1"><stop offset="0" stop-color="#F07A8A"/><stop offset=".5" stop-color="#F0B35A"/><stop offset="1" stop-color="#5FD3C6"/></linearGradient></defs>' +
 		'<path d="' + arc + '" fill="none" stroke="rgba(134,168,255,.14)" stroke-width="9" stroke-linecap="round"/>' +
 		'<path id="rxGv_' + id + '" class="v" d="' + arc + '" fill="none" stroke="url(#rxG_' + id + ')" stroke-width="9" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>' +
