@@ -1271,19 +1271,40 @@ function dcsLabelled(r, p)
 // Ingest Functional Specification each observation starts YEAR, JULIAN_DAY, ZTIME
 // (end-of-hour UTC), LATITUDE, LONGITUDE, CRX_VN, then T160..T105, T260..T205,
 // T360..T305: the three thermometers' 5-minute averages, newest first, x0.001 degC.
-// NCEI's official 5-minute temperature uses all three, so we average them.
-// For datalogger versions 2.6xx (272 values per observation) the other 5-minute
-// sensors were located by matching reports against NCEI's own decoded 5-minute files
-// for the same hours (Port Aransas TX and Necedah WI, 30 Nov 2026): humidity, wetness,
+// NCEI's official 5-minute temperature averages them, leaving out one that disagrees.
+// The other 5-minute sensors were located by matching reports against NCEI's own
+// decoded 5-minute files for the same hours (Port Aransas TX and Necedah WI, 30 Nov 2026;
+// six Alaska stations, 1 Dec 2026), separately for each datalogger layout: humidity, wetness,
 // surface (infrared) temperature, wind at 1.5 m and solar radiation. Rain is worked
 // out by NCEI from the gauge's weighing wires with its own filtering, so it isn't shown.
-var USCRN_26 = [
-	{ at: 54,  code: 'XR',  label: 'Humidity %',       f: function (n) { return n >= 0 && n <= 100500 ? Math.min(100, n / 1000) : null; } },
-	{ at: 201, code: 'TS',  label: 'Surface temp °F',  f: function (n) { return n > -60000 && n < 80000 ? Math.round((n / 1000 * 1.8 + 32) * 10) / 10 : null; } },
-	{ at: 229, code: 'US',  label: 'Wind mph',         f: function (n) { return n >= 0 && n < 10000 ? Math.round(n / 100 * 2.23694 * 10) / 10 : null; } },
-	{ at: 241, code: 'RW',  label: 'Solar W/m²',       f: function (n) { return n >= -100 && n < 20000 ? Math.max(0, n / 10) : null; } },
-	{ at: 114, code: 'WET', label: 'Wetness Ω (under 1000 = wet)', f: function (n) { return n >= 0 && n < 100000 ? n : null; } }
+var USCRN_F = {
+	XR:  { label: 'Humidity %',       f: function (n) { return n >= 0 && n <= 100500 ? Math.min(100, n / 1000) : null; } },
+	TS:  { label: 'Surface temp °F',  f: function (n) { return n > -60000 && n < 80000 ? Math.round((n / 1000 * 1.8 + 32) * 10) / 10 : null; } },
+	US:  { label: 'Wind mph',         f: function (n) { return n >= 0 && n < 10000 ? Math.round(n / 100 * 2.23694 * 10) / 10 : null; } },
+	RW:  { label: 'Solar W/m²',       f: function (n) { return n >= -100 && n < 20000 ? Math.max(0, n / 10) : null; } },
+	WET: { label: 'Wetness Ω (under 1000 = wet)', f: function (n) { return n >= 0 && n < 100000 ? n : null; } }
+};
+// where each sensor sits in one observation, by logger version and observation length;
+// each layout was matched value for value against NCEI's published 5-minute data
+var USCRN_LAYOUTS = [
+	{ ver: 26, len: 272, at: { XR: 54,  WET: 114, TS: 201, US: 229, RW: 241 } },   // e.g. Necedah WI, Port Aransas TX
+	{ ver: 24, len: 224, at: { XR: 54,  WET: 114, TS: 171, US: 199, RW: 211 } },   // Alaska: Fairbanks, Sitka, Metlakatla, Yakutat, Utqiagvik
+	{ ver: 25, len: 328, at: { XR: 123, WET: 42,  TS: 77,  US: 198, RW: 210 } }    // Alaska: Gustavus
 ];
+var USCRN_26 = ['XR', 'TS', 'US', 'RW', 'WET'];
+// air temperature the way NCEI does it: the three thermometers averaged, but one that
+// disagrees with the other two by more than 0.3 °C is left out
+function uscrnAir(th)
+{
+	th = th.filter(function (x) { return x != null && x > -60000 && x < 60000; }).sort(function (a, b) { return a - b; });
+	if (!th.length) return null;
+	if (th.length == 3 && th[2] - th[0] > 300)
+	{
+		th = th[1] - th[0] <= th[2] - th[1] ? th.slice(0, 2) : th.slice(1);
+		if (th[1] - th[0] > 300) return null;
+	}
+	return th.reduce(function (a, b) { return a + b; }, 0) / th.length / 1000;
+}
 function dcsUscrn(r, p)
 {
 	var t = (r.text || '').replace(/^[\s"`]+/, '');
@@ -1300,26 +1321,25 @@ function dcsUscrn(r, p)
 	if (!isHead(0) || (p && p.owner && p.owner != 'NOACRD' && Math.abs(v[3] / 1000 - p.lat) > 0.5)) return null;
 	var starts = [0];
 	for (var k = 6; k + 42 <= v.length; k++) if (isHead(k)) { starts.push(k); if (starts.length == 2) break; }
-	// the full sensor layout is only confirmed for 2.6xx loggers with 272-value observations
-	var full = v[5] >= 2600 && v[5] < 2700 && (starts.length < 2 || starts[1] == 272) && v.length >= 253;
+	// the other sensors are read only where the layout is confirmed (logger version and observation length)
+	var lay = starts.length == 2 ? USCRN_LAYOUTS.filter(function (L) { return Math.floor(v[5] / 100) == L.ver && starts[1] == L.len; })[0] : null, full = !!lay;
 	var temp = [], extra = USCRN_26.map(function () { return []; });
 	starts.forEach(function (s0)
 	{
 		var end = Date.UTC(v[s0], 0, 1) / 1000 + (v[s0 + 1] - 1) * 86400 + (v[s0 + 2] / 100) * 3600;
 		for (var j = 0; j < 12; j++)
 		{
-			var three = [v[s0 + 6 + j], v[s0 + 18 + j], v[s0 + 30 + j]].filter(function (x) { return x != null && x > -60000 && x < 60000; });
-			var c = three.length ? three.reduce(function (a, b) { return a + b; }, 0) / three.length / 1000 : null;
+			var c = uscrnAir([v[s0 + 6 + j], v[s0 + 18 + j], v[s0 + 30 + j]]);
 			temp.push({ t: end - j * 300, v: c == null ? null : Math.round((c * 1.8 + 32) * 10) / 10 });
-			if (full) USCRN_26.forEach(function (e, q)
+			if (full) USCRN_26.forEach(function (code, q)
 			{
-				var n = v[s0 + e.at + j];
-				extra[q].push({ t: end - j * 300, v: n == null ? null : e.f(n) });
+				var n = v[s0 + lay.at[code] + j];
+				extra[q].push({ t: end - j * 300, v: n == null ? null : USCRN_F[code].f(n) });
 			});
 		}
 	});
 	var out = [{ code: 'TA', label: 'Air temp °F', points: temp, coded: true, uscrn: true }];
-	if (full) USCRN_26.forEach(function (e, q) { out.push({ code: e.code, label: e.label, points: extra[q], coded: true, uscrn: true }); });
+	if (full) USCRN_26.forEach(function (code, q) { out.push({ code: code, label: USCRN_F[code].label, points: extra[q], coded: true, uscrn: true }); });
 	return out;
 }
 
@@ -1529,7 +1549,7 @@ function dcsPlatform(st, addr)
 			{
 				var pts = series[n].slice().sort(function (a, b) { return b.t - a.t; });
 				return '<div class="dcs-s"><div class="dcs-s-h"><span>' + esc(labels[n]) + (labels[n] != n ? ' <small>' + esc(n) + '</small>' : '') + '</span><b>' + dcsFmt(pts[0].v) + '</b></div>' + dcsSpark(pts, Date.now() / 1000 - days * 86400) + '</div>';
-			}).join('') + '</div>' + (isUscrn ? '<p class="caption" style="margin:12px 0 0">USCRN climate station. Air temperature is the average of its three thermometers (NCEI’s method). Humidity, surface temperature, wind, solar and wetness were matched against NCEI’s own published 5-minute values. Rain isn’t shown: NCEI works it out from the gauge’s weighing wires with its own filtering.</p>' : '') + (anyCoded && !isUscrn ? '<p class="caption" style="margin:12px 0 0">Readings matched to the NWS sensor list for this platform. Coded and fixed-point values assume two decimal places, as the NWS does; a few platforms use another scale.</p>' : '') : '<div class="dcs-none">' + (p.reports.length ? 'This platform’s reports are in a format that is not decoded yet; the raw reports are below.' : 'No reports saved yet.') + '</div>') +
+			}).join('') + '</div>' + (isUscrn ? '<p class="caption" style="margin:12px 0 0">USCRN climate station. Air temperature is the average of its three thermometers, leaving out one that disagrees with the other two (NCEI’s method). Humidity, surface temperature, wind, solar and wetness were matched against NCEI’s own published 5-minute values. Rain isn’t shown: NCEI works it out from the gauge’s weighing wires with its own filtering.</p>' : '') + (anyCoded && !isUscrn ? '<p class="caption" style="margin:12px 0 0">Readings matched to the NWS sensor list for this platform. Coded and fixed-point values assume two decimal places, as the NWS does; a few platforms use another scale.</p>' : '') : '<div class="dcs-none">' + (p.reports.length ? 'This platform’s reports are in a format that is not decoded yet; the raw reports are below.' : 'No reports saved yet.') + '</div>') +
 			'</section></div>' +
 			'<section class="al-card" style="margin-top:20px"><h3><span>Reports</span><span>newest first</span></h3><div class="dcs-raw">' +
 			p.reports.slice(0, 60).map(function (r) { return '<div><time>' + esc(when(dcsTime(r.time))) + '</time><code>' + esc(r.missed ? '(missed: no report in its time window)' : r.text) + '</code></div>'; }).join('') +
