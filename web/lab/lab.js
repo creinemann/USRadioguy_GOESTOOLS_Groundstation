@@ -1313,13 +1313,55 @@ function dcsClean(code, v)
 	if (/^TW/.test(code) && v < -2) return null;   // liquid water is never much below 0 °C
 	return v;
 }
+// "BST" pseudo-binary (Sutron-style self-timed): after "BST" the values come grouped
+// by time: one value per sensor, then the next reading of every sensor, and so on,
+// newest first, sometimes with a battery character at the end. A group can hold more
+// values than the NWS lists (extra sensors, "no reading" markers); the NWS sensors
+// come first, in NWS order. The group size is found from the repeating pattern.
+function dcsBst(r, p)
+{
+	var t = (r.text || '').replace(/^[\s"`]+/, ''), list = ((p && p.s) || []).filter(function (sn) { return !/^(VB|YB|BL)/.test(sn[0]); });
+	if (!/^BS[A-Z]/.test(t) || !list.length) return null;
+	var body = t.slice(3).split(' ')[0];
+	var v = [];
+	for (var i = 0; i + 3 <= body.length; i += 3)
+	{
+		var c = body.substr(i, 3), n = null;
+		if (c.indexOf('/') < 0) { n = (dcsSix(c[0]) << 12) | (dcsSix(c[1]) << 6) | dcsSix(c[2]); if (n & 0x20000) n -= 0x40000; if (n == -131072 || n == -99999) n = null; }
+		v.push(n);
+	}
+	var k = list.length, best = null, bestScore = Infinity;
+	for (var w = k; w <= Math.min(12, v.length / 2); w++)
+	{
+		if (v.length % w) continue;
+		// how smoothly the NWS columns change from one group to the next
+		var sum = 0, cnt = 0;
+		for (var col = 0; col < k; col++) for (var g = 0; g + w + col < v.length; g += w)
+		{
+			var a1 = v[g + col], a2 = v[g + w + col];
+			if (a1 != null && a2 != null) { sum += Math.abs(a1 - a2) / (Math.abs(a1) + Math.abs(a2) + 50); cnt++; }
+		}
+		if (!cnt) continue;
+		var score = sum / cnt;
+		if (score < bestScore - 0.001) { bestScore = score; best = w; }
+	}
+	if (best == null || bestScore > 0.2) return null;
+	var groups = v.length / best, tx = dcsTime(r.time);
+	return list.map(function (sn, col)
+	{
+		var vals = [];
+		for (var g = 0; g < groups; g++) { var n = v[g * best + col]; vals.push(n == null ? null : n / 100); }
+		return dcsSeries(sn, vals, tx, col, list);
+	});
+}
+
 function dcsValues(r, p)
 {
-	var out = dcsParse(r) || dcsPseudo(r, p) || dcsUscrn(r, p) || dcsLabelled(r, p) || dcsTable(r, p);
+	var out = dcsParse(r) || dcsPseudo(r, p) || dcsBst(r, p) || dcsUscrn(r, p) || dcsLabelled(r, p) || dcsTable(r, p);
 	if (out) out.forEach(function (sr) { sr.points.forEach(function (pt) { pt.v = dcsClean(sr.code, pt.v); }); });
 	return out;
 }
-function dcsIsPseudo(r) { return /^B[1-4C]/.test((r.text || '').replace(/^[\s"`]+/, '')); }
+function dcsIsPseudo(r) { return /^B([1-4C]|S[A-Z])/.test((r.text || '').replace(/^[\s"`]+/, '')); }
 
 function dcsFmt(v) { return v == null ? '–' : (Math.abs(v) >= 100 ? v.toFixed(1) : +v.toFixed(2)); }
 function dcsName(p) { return p.name ? p.name.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }) : 'Platform ' + p.addr; }
