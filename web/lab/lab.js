@@ -1240,6 +1240,43 @@ function dcsLabelled(r, p)
 	}
 	return out;
 }
+// USCRN climate stations (NOAA's Climate Reference Network): a long pseudo-binary
+// report with no "B" header. Per NCEI's USCRN Ingest Functional Specification each
+// observation starts YEAR, JULIAN_DAY, ZTIME (end-of-hour UTC), LATITUDE, LONGITUDE,
+// CRX_VN, then T160..T105, T260..T205, T360..T305: the three thermometers' 5-minute
+// averages, newest first, x0.001 degC. NCEI's official 5-minute temperature uses all
+// three, so we average them. The rest of the report (rain gauge wires, humidity, wind,
+// soil) is placed by stream files NCEI hasn't published, so it stays raw.
+function dcsUscrn(r, p)
+{
+	var t = (r.text || '').replace(/^[\s"`]+/, '');
+	if (t.length < 126 || /^B[1-4C]/.test(t) || /[^\x3f-\x7f\/]/.test(t.slice(0, 126))) return null;
+	var v = [];
+	for (var i = 0; i + 3 <= t.length; i += 3)
+	{
+		var c = t.substr(i, 3);
+		if (c.indexOf('/') >= 0) { v.push(null); continue; }
+		var n = (dcsSix(c[0]) << 12) | (dcsSix(c[1]) << 6) | dcsSix(c[2]);
+		v.push(n & 0x20000 ? n - 0x40000 : n);
+	}
+	function isHead(k) { return v[k] >= 2000 && v[k] <= 2100 && v[k + 1] >= 1 && v[k + 1] <= 366 && v[k + 2] >= 0 && v[k + 2] <= 2400 && v[k + 2] % 100 == 0 && v[k + 5] > 1000 && v[k + 5] < 9999; }
+	if (!isHead(0) || (p && p.owner && p.owner != 'NOACRD' && Math.abs(v[3] / 1000 - p.lat) > 0.5)) return null;
+	var starts = [0];
+	for (var k = 6; k + 42 <= v.length; k++) if (isHead(k)) { starts.push(k); if (starts.length == 2) break; }
+	var pts = [];
+	starts.forEach(function (s0)
+	{
+		var end = Date.UTC(v[s0], 0, 1) / 1000 + (v[s0 + 1] - 1) * 86400 + (v[s0 + 2] / 100) * 3600;
+		for (var j = 0; j < 12; j++)
+		{
+			var three = [v[s0 + 6 + j], v[s0 + 18 + j], v[s0 + 30 + j]].filter(function (x) { return x != null && x > -60000 && x < 60000; });
+			var c = three.length ? three.reduce(function (a, b) { return a + b; }, 0) / three.length / 1000 : null;
+			pts.push({ t: end - j * 300, v: c == null ? null : Math.round((c * 1.8 + 32) * 10) / 10 });
+		}
+	});
+	return [{ code: 'TA', label: 'Air temp °F', points: pts, coded: true, uscrn: true }];
+}
+
 // "No reading" markers: platforms send values like -9.9, -99 or -999 when a sensor has
 // no data. Drop them, and drop values a sensor can't really have (negative oxygen,
 // humidity, battery, rain, wind...). Air and soil temperatures keep real readings like -9.9.
@@ -1258,7 +1295,7 @@ function dcsClean(code, v)
 }
 function dcsValues(r, p)
 {
-	var out = dcsParse(r) || dcsPseudo(r, p) || dcsLabelled(r, p) || dcsTable(r, p);
+	var out = dcsParse(r) || dcsPseudo(r, p) || dcsUscrn(r, p) || dcsLabelled(r, p) || dcsTable(r, p);
 	if (out) out.forEach(function (sr) { sr.points.forEach(function (pt) { pt.v = dcsClean(sr.code, pt.v); }); });
 	return out;
 }
@@ -1387,7 +1424,8 @@ function dcsPlatform(st, addr)
 		var series = {};
 		var labels = {};
 		var anyCoded = false;
-		p.reports.forEach(function (r) { (dcsValues(r, p) || []).forEach(function (s) { if (s.coded) anyCoded = true; labels[s.code] = s.label; (series[s.code] = series[s.code] || []).push.apply(series[s.code], s.points); }); });
+		var isUscrn = false;
+		p.reports.forEach(function (r) { (dcsValues(r, p) || []).forEach(function (s) { if (s.coded) anyCoded = true; if (s.uscrn) isUscrn = true; labels[s.code] = s.label; (series[s.code] = series[s.code] || []).push.apply(series[s.code], s.points); }); });
 		var names = Object.keys(series), last = p.reports[0];
 		var info = [['NESDIS address', p.addr], ['NWS id', p.id], ['Owner', p.owner], ['Location', p.lat != null ? p.lat.toFixed(3) + ', ' + p.lon.toFixed(3) : ''],
 			['Sensors', (p.pe || []).join(' ')], ['Channel', last ? last.ch + ' · ' + last.sc + ' · ' + last.baud + ' bd' : (p.heard ? p.heard.ch : '')],
@@ -1403,7 +1441,7 @@ function dcsPlatform(st, addr)
 			{
 				var pts = series[n].slice().sort(function (a, b) { return b.t - a.t; });
 				return '<div class="dcs-s"><div class="dcs-s-h"><span>' + esc(labels[n]) + (labels[n] != n ? ' <small>' + esc(n) + '</small>' : '') + '</span><b>' + dcsFmt(pts[0].v) + '</b></div>' + dcsSpark(pts, Date.now() / 1000 - days * 86400) + '</div>';
-			}).join('') + '</div>' + (anyCoded ? '<p class="caption" style="margin:12px 0 0">Readings matched to the NWS sensor list for this platform. Coded and fixed-point values assume two decimal places, as the NWS does; a few platforms use another scale.</p>' : '') : '<div class="dcs-none">' + (p.reports.length ? 'This platform’s reports are in a format that is not decoded yet; the raw reports are below.' : 'No reports saved yet.') + '</div>') +
+			}).join('') + '</div>' + (isUscrn ? '<p class="caption" style="margin:12px 0 0">USCRN climate station: air temperature is the average of its three thermometers, decoded with NCEI’s published layout. Its rain, humidity, wind and soil readings need NCEI’s stream files, which aren’t public yet, so they stay in the raw reports below.</p>' : '') + (anyCoded && !isUscrn ? '<p class="caption" style="margin:12px 0 0">Readings matched to the NWS sensor list for this platform. Coded and fixed-point values assume two decimal places, as the NWS does; a few platforms use another scale.</p>' : '') : '<div class="dcs-none">' + (p.reports.length ? 'This platform’s reports are in a format that is not decoded yet; the raw reports are below.' : 'No reports saved yet.') + '</div>') +
 			'</section></div>' +
 			'<section class="al-card" style="margin-top:20px"><h3><span>Reports</span><span>newest first</span></h3><div class="dcs-raw">' +
 			p.reports.slice(0, 60).map(function (r) { return '<div><time>' + esc(when(dcsTime(r.time))) + '</time><code>' + esc(r.missed ? '(missed: no report in its time window)' : r.text) + '</code></div>'; }).join('') +
