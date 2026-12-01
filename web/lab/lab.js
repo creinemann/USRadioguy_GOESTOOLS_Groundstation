@@ -851,6 +851,7 @@ function readProfiles()
 	}).filter(Boolean);
 }
 function saveProfiles(list) { vgSetCookie('localSettings', list.map(function (o) { return PROFILE_KEYS.map(function (k) { return String(o[k] || '').replace(/[!~]/g, ''); }).join('!'); }).join('~')); }
+var settingsNote = '';   // message carried over when Save moves to a new profile
 function renderSettings()
 {
 	main.innerHTML = '<header class="page-head"><h1 class="display">Local settings</h1><p class="lede">Where you are, for the local forecast, radar and weather roundup, and the look of the classic site. Saved in this browser only, and shared with the classic site\'s Local Settings.</p></header><div id="setBody"><p class="caption">Loading…</p></div>';
@@ -868,24 +869,24 @@ function renderSettings()
 		if (sel >= profiles.length) sel = 0;
 		var p = profiles[sel], locked = sel == 0;
 		function field(id, label, input) { return '<label class="set-row"><span>' + label + '</span>' + input + '</label>'; }
-		function selectEl(id) { return '<select id="set_' + id + '"' + (locked ? ' disabled' : '') + '><option value="' + esc(p[id]) + '">' + esc(p[id] || '…') + '</option></select>'; }
+		function selectEl(id) { return '<select id="set_' + id + '"><option value="' + esc(p[id]) + '">' + esc(p[id] || '…') + '</option></select>'; }
 		document.getElementById('setBody').innerHTML = (
 			'<section class="bul-panel"><h2 class="h3" style="margin-top:0">Location</h2>' +
 			'<div class="reader-nav" style="margin-bottom:14px"><label class="set-row" style="margin:0"><span>Profile</span><select id="set_profile">' + profiles.map(function (o, i) {
 				return '<option value="' + i + '"' + (i == sel ? ' selected' : '') + '>' + esc(i == 0 ? 'Ground station defaults' : (o.city ? titleCaseKeep(o.city.toLowerCase().replace(/\b\w/g, function (c) { return c.toUpperCase(); })) : o.wxZone) + ', ' + o.stateAbbr) + '</option>';
 			}).join('') + '</select></label>' +
 			'<span><button type="button" class="btn ghost" id="set_add"' + (profiles.length >= 10 ? ' disabled' : '') + '>Add a profile</button> <button type="button" class="btn ghost" id="set_del"' + (locked ? ' disabled' : '') + '>Delete</button></span></div>' +
-			(locked ? '<p class="muted">These are the station\'s own settings. To use another place, press <b>Add a profile</b>, then change it.</p>' : '') +
+			(locked ? '<p class="muted">These are the station\'s own settings. Change anything and press <b>Save</b>: your changes are kept as a new profile of your own, and the station\'s settings stay as they are.</p>' : '') +
 			field('timezone', 'Time zone', selectEl('timezone')) +
 			field('radarCode', 'Radar region', selectEl('radarCode')) +
 			field('stateAbbr', 'State or territory', selectEl('stateAbbr')) +
-			field('lat', 'Latitude', '<input id="set_lat" value="' + esc(p.lat) + '" style="width:8em"' + (locked ? ' disabled' : '') + '>') +
-			field('lon', 'Longitude', '<input id="set_lon" value="' + esc(p.lon) + '" style="width:8em"' + (locked ? ' disabled' : '') + '>') +
+			field('lat', 'Latitude', '<input id="set_lat" value="' + esc(p.lat) + '" style="width:8em">') +
+			field('lon', 'Longitude', '<input id="set_lon" value="' + esc(p.lon) + '" style="width:8em">') +
 			field('orig', 'NWS office', selectEl('orig')) +
 			field('wxZone', 'Forecast zone', selectEl('wxZone')) +
 			field('rwrOrig', 'NWS office (weather roundup)', selectEl('rwrOrig')) +
 			field('city', 'City (weather roundup)', selectEl('city')) +
-			(locked ? '' : '<div class="reader-nav" style="margin-top:16px"><span class="muted" id="set_msg"></span><button type="button" class="btn" id="set_save">Save</button></div>') +
+			'<div class="reader-nav" style="margin-top:16px"><span class="muted" id="set_msg">' + esc(settingsNote) + '</span><button type="button" class="btn" id="set_save">Save</button></div>' +
 			'</section>');
 		themeCard(document.getElementById('setBody'));
 
@@ -914,14 +915,24 @@ function renderSettings()
 			if (locked || !confirm('Delete this location profile?')) return;
 			profiles.splice(sel, 1); saveProfiles(profiles); vgSetCookie('selectedProfile', 0); renderSettings();
 		});
-		var save = document.getElementById('set_save');
-		if (save) save.addEventListener('click', function () {
-			['timezone', 'radarCode', 'stateAbbr', 'orig', 'wxZone', 'rwrOrig', 'city', 'lat', 'lon'].forEach(function (k) { profiles[sel][k] = document.getElementById('set_' + k).value.trim(); });
+		settingsNote = '';
+		document.getElementById('set_save').addEventListener('click', function () {
+			var keys = ['timezone', 'radarCode', 'stateAbbr', 'orig', 'wxZone', 'rwrOrig', 'city', 'lat', 'lon'], o = {}, changed = false;
+			PROFILE_KEYS.forEach(function (k) { o[k] = p[k]; });
+			keys.forEach(function (k) { o[k] = document.getElementById('set_' + k).value.trim(); if (o[k] != String(p[k] || '')) changed = true; });
+			var msg = document.getElementById('set_msg');
+			if (locked && !changed) { msg.textContent = 'Nothing changed. These are the station\'s own settings.'; return; }
+			// the station's own profile stays as it is; changes to it become a new profile
+			if (locked) {
+				if (profiles.length >= 10) { msg.textContent = 'You have 10 profiles already. Delete one, then save again.'; return; }
+				profiles.push(o); sel = profiles.length - 1; vgSetCookie('selectedProfile', sel);
+			} else profiles[sel] = o;
 			saveProfiles(profiles);
 			// the server checks the profile and resets it if something is not valid
 			fetch('../dataHandler.php', { cache: 'no-store' }).then(function () {
 				var back = readProfiles()[sel];
-				document.getElementById('set_msg').textContent = back && back.wxZone == profiles[sel].wxZone ? 'Saved. Weather and radar pages now use this place.' : 'The station could not use those settings, so they were reset.';
+				settingsNote = back && back.wxZone == o.wxZone ? (locked ? 'Saved as a new profile. ' : 'Saved. ') + 'Weather and radar pages now use this place.' : 'The station could not use those settings, so they were reset.';
+				if (locked) renderSettings(); else { msg.textContent = settingsNote; settingsNote = ''; }
 			});
 		});
 	});
