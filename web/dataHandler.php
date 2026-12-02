@@ -956,7 +956,7 @@ elseif($_GET['type'] == "alertJSON")
 		substr($currentSettings[$selectedProfile]['orig'], -2), substr($currentSettings[$selectedProfile]['rwrOrig'], -2)))) . ")";
 	
 	//Find pertinent files
-	$wwFiles = preg_grep("/-(SQW|WSW|DSW|FRW|FFW|FLW|FLS|SVR|TOR|HWW|TOA|EWW)" . $currentSettings[$selectedProfile]['orig'] . "\.TXT$/i", $allEmwinFiles);
+	$wwFiles = preg_grep("/-(SQW|WSW|DSW|FRW|FFW|FFA|FLW|FLS|CFW|NPW|RFW|SVR|TOR|HWW|TOA|EWW)" . $currentSettings[$selectedProfile]['orig'] . "\.TXT$/i", $allEmwinFiles);
 	$spsFiles = preg_grep("/-SPS" . $currentSettings[$selectedProfile]['orig'] . "\.TXT$/i", $allEmwinFiles);
 	$hlsFiles = preg_grep("/-HLS.*" . $currentSettings[$selectedProfile]['orig'] . "\.TXT$/i", $allEmwinFiles);
 	$laeFiles = preg_grep("/-LAE.*$alertStateAbbrs\.TXT$/i", $allEmwinFiles);

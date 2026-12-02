@@ -687,15 +687,89 @@ function bulletinParas(html)
 // "LOCAL MKX NWS FLOOD WARNING" reads better as "Local MKX NWS Flood Warning"; leave mixed-case titles alone
 function titleCaseKeep(t) { t = String(t || '').trim(); return t == t.toUpperCase() ? t.toLowerCase().replace(/\b\w/g, function (c) { return c.toUpperCase(); }).replace(/\b(Nws|Mkx|Emwin|Sdm|Ops)\b/g, function (w) { return w.toUpperCase(); }) : t; }
 
+// ------------------------------------------------------------------ WARNINGS
+// Warnings for the selected location, in red next to the "Local weather" title.
+// Weather, flood, winter, hurricane, civil emergency, evacuation and AMBER/Blue alerts
+// come from the NWS bulletins the station receives over EMWIN (dataHandler alertJSON
+// already matches them to this location's map outline or forecast zone and drops
+// expired ones). Earthquakes don't come that way, so those are from USGS's live
+// feed: magnitude 2.5 and up within 500 km in the last 24 hours.
+var WX_ALERT_KINDS = [
+	['hurricaneStatement', 'Hurricane local statement'], ['civilDangerWarnings', 'Civil danger warning'],
+	['localEmergencies', 'Local area emergency'], ['localEvacuations', 'Evacuation order'],
+	['amberAlerts', 'AMBER alert'], ['blueAlerts', 'Blue alert']
+];
+function wxAlertParas(html)
+{
+	var doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
+	var ps = Array.prototype.map.call(doc.querySelectorAll('p'), function (p) { return p.textContent.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+	return ps.length ? ps : [doc.body.textContent.replace(/\s+/g, ' ').trim()].filter(Boolean);
+}
+function wxAlertText(html) { return new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html').body.textContent.trim(); }
+function wxQuakes()
+{
+	var p = readProfiles()[parseInt(vgGetCookie('selectedProfile'), 10) || 0] || {}, lat = parseFloat(p.lat), lon = parseFloat(p.lon);
+	if (!isFinite(lat) || !isFinite(lon)) return Promise.resolve([]);
+	var since = new Date(Date.now() - 86400000).toISOString().slice(0, 19);
+	return getJSON('https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minmagnitude=2.5&maxradiuskm=500&latitude=' + lat + '&longitude=' + lon + '&starttime=' + since)
+		.then(function (g) { return (g.features || []).map(function (f) { var q = f.properties; return {
+			title: 'Earthquake, magnitude ' + fmt(q.mag, 1), sub: (q.place || '') + ', ' + dayTimeFmt.format(new Date(q.time)),
+			paras: [(q.tsunami ? 'A tsunami message has been issued for this earthquake. ' : '') + 'From the USGS earthquake feed' + (q.felt ? '; ' + q.felt + ' people reported feeling it' : '') + '.'],
+			link: q.url }; }); })
+		.catch(function () { return []; });
+}
+function wxAlerts()
+{
+	var box = document.getElementById('wxAlerts');
+	if (!box) return;
+	// alertJSON first: the server sets this browser's location profile on its first visit, and the quake search reads it
+	getJSON('../dataHandler.php?type=alertJSON').catch(function () { return null; }).then(function (a) { return wxQuakes().then(function (q) { return [a, q]; }); }).then(function (res)
+	{
+		var a = res[0] || {}, items = [];
+		(a.weatherWarnings || []).forEach(function (h)
+		{
+			var m = /Alert type:\s*<\/b>(.*?)<br/i.exec(h), o = /Issued By:\s*<\/b>(.*?)<br/i.exec(h), t = /Issue Time:\s*<\/b>(.*?)<br/i.exec(h);
+			items.push({ title: titleCaseKeep(m ? wxAlertText(m[1]) : 'Weather warning'), sub: [o && wxAlertText(o[1]), t && wxAlertText(t[1])].filter(Boolean).join(', '), paras: wxAlertParas(h.replace(/^[\s\S]*?Issue Time:[\s\S]*?<br\s*\/?>/i, '')) });
+		});
+		WX_ALERT_KINDS.forEach(function (k) { (a[k[0]] || []).forEach(function (h) { var ps = wxAlertParas(h); if (ps.length) items.push({ title: k[1], sub: '', paras: ps }); }); });
+		items = items.concat(res[1]);
+		var sig = JSON.stringify(items);
+		if (box.dataset.sig == sig) return;
+		box.dataset.sig = sig;
+		var wasOpen = box.querySelector('.wx-alert-drop:not([hidden])') != null;
+		if (!items.length) { box.innerHTML = '<span class="wx-alert-none">No warnings in effect</span>'; return; }
+		box.innerHTML = '<button type="button" class="wx-alert-btn" aria-expanded="false" aria-controls="wxAlertDrop">' +
+				'<span aria-hidden="true">⚠</span> ' + esc(items[0].title) + (items.length > 1 ? ' <small>+' + (items.length - 1) + ' more</small>' : '') + ' <span aria-hidden="true">▾</span></button>' +
+			'<div class="wx-alert-drop" id="wxAlertDrop" hidden>' + items.map(function (it)
+			{
+				return '<details class="wx-alert"' + (items.length == 1 ? ' open' : '') + '><summary><b>' + esc(it.title) + '</b>' + (it.sub ? '<span>' + esc(it.sub) + '</span>' : '') + '</summary>' +
+					it.paras.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') + (it.link ? '<p><a href="' + esc(it.link) + '" target="_blank" rel="noopener">USGS details</a></p>' : '') + '</details>';
+			}).join('') +
+			'<p class="wx-alert-src">Warnings from National Weather Service bulletins received by satellite over EMWIN for this location. Earthquakes from the USGS feed.</p></div>';
+		var btn = box.querySelector('.wx-alert-btn'), drop = box.querySelector('.wx-alert-drop');
+		function show(on) { drop.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); }
+		btn.addEventListener('click', function (e) { e.stopPropagation(); show(drop.hidden); });
+		drop.addEventListener('click', function (e) { e.stopPropagation(); });
+		if (!window._wxAlertClose)
+		{
+			window._wxAlertClose = true;
+			document.addEventListener('click', function () { var d = document.getElementById('wxAlertDrop'); if (d && !d.hidden) d.previousElementSibling.click(); });
+			document.addEventListener('keydown', function (e) { var d = document.getElementById('wxAlertDrop'); if (e.key == 'Escape' && d && !d.hidden) d.previousElementSibling.click(); });
+		}
+		if (wasOpen) show(true);
+	});
+}
+
 // ------------------------------------------------------------------ WEATHER
 function renderWeather()
 {
 	main.innerHTML =
-	'<header class="page-head"><h1 class="display">Local weather</h1><p class="lede">The latest National Weather Service observation and forecast, received by satellite over EMWIN rather than the internet.</p></header>' +
+	'<header class="page-head"><div class="wx-head"><h1 class="display">Local weather</h1><div class="wx-alerts" id="wxAlerts"></div></div><p class="lede">The latest National Weather Service observation and forecast, received by satellite over EMWIN rather than the internet.</p></header>' +
 	'<div class="wx"><div id="wxNow"><p class="caption">Reading the latest observation…</p></div>' +
 	'<div><div class="media" id="wxRadar" style="aspect-ratio:16/11"></div><p class="caption" id="wxRadarCap">' + esc(radarCaption()) + '</p></div></div>' +
 	'<h2 class="h2" style="margin-top:40px" id="wxWeekHead">The week ahead</h2><div class="week" id="wxWeek"></div>';
 
+	every(120000, wxAlerts);
 	var v = config.localRadarVideo, rb = document.getElementById('wxRadar');
 	if (v) { rb.innerHTML = '<video muted loop autoplay playsinline controls aria-label="Radar loop"></video>'; rb.querySelector('video').src = API.video(v); }
 
