@@ -30,9 +30,10 @@ window.CREDITS = [
 		{ name: "Natural Earth", link: "https://www.naturalearthdata.com", text: "Coastlines, borders and state lines on the map overlays (public domain)." }
 	] },
 	{ title: "Space weather", items: [
-		{ name: "NASA Solar Dynamics Observatory", by: "NASA/SDO and the AIA science team", link: "https://sdo.gsfc.nasa.gov", text: "SDO 193 Å and 171 Å images and 24-hour movies." },
+		{ name: "NASA Solar Dynamics Observatory", by: "NASA/SDO and the AIA science team", link: "https://sdo.gsfc.nasa.gov", text: "SDO 193 Å and 171 Å images and movies, and the 211-193-171 Å three-wavelength movie." },
 		{ name: "NOAA GOES-18 SUVI", by: "via the UW-Madison Space Science and Engineering Center (SSEC)", link: "https://www.ssec.wisc.edu", text: "Solar Ultraviolet Imager pictures and color composites." },
-		{ name: "NOAA Space Weather Prediction Center", link: "https://www.swpc.noaa.gov", text: "Aurora forecast (OVATION), WSA-ENLIL solar wind and geospace models, alerts and watches." }
+		{ name: "NOAA Space Weather Prediction Center", link: "https://www.swpc.noaa.gov", text: "Aurora forecast (OVATION), WSA-ENLIL solar wind and geospace models, the solar activity summary (forecast discussion), alerts and watches." },
+		{ name: "NOAA solar wind and aurora movies", by: "NOAA, served by Universe Monitor (universemonitor.com)", link: "https://sos.noaa.gov/copyright/#use-of-digital-media-created-by-noaa-general-digital-media-conditions", text: "The 7-day WSA-ENLIL solar wind and 1-day aurora forecast movies, created by NOAA and used under NOAA's general digital media conditions." }
 	] },
 	{ title: "Software, icons and fonts", items: [
 		{ name: "Font Awesome Free 5", link: "https://fontawesome.com", text: "Icons (CC BY 4.0) and icon font (SIL OFL 1.1)." },
