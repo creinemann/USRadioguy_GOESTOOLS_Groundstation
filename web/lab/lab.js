@@ -819,6 +819,16 @@ function renderWeather()
 }
 
 // ------------------------------------------------------------------ SPACE WEATHER
+// NASA's latest SDO movie, three wavelengths combined (21.1, 19.3 and 17.1 nm), played straight from NASA
+// (only when the station was set up to use space weather from the internet)
+var SDO_MOVIE = 'https://sdo.gsfc.nasa.gov/assets/img/latest/mpeg/latest_1024_211193171.mp4';
+function sdoMovieUrl() { return SDO_MOVIE + '?t=' + Math.floor(Date.now() / 900000); }
+function sdoMovieTile()
+{
+	return '<a href="' + SDO_MOVIE + '" target="_blank" rel="noopener" title="Open NASA’s movie full size">' +
+		'<div class="media"><video id="sdoMovie" muted loop autoplay playsinline preload="auto" aria-label="The Sun in three extreme ultraviolet wavelengths, NASA’s latest movie" src="' + sdoMovieUrl() + '"></video></div>' +
+		'<h2 class="h3">SDO 211, 193 &amp; 171 Å movie</h2><p class="caption" style="margin:2px 0 0">NASA’s latest, played from NASA over the internet</p></a>';
+}
 function renderSpace(bust)
 {
 	var s = config.categories.solar, net = window.LAB_SPACENET === true;
@@ -827,9 +837,11 @@ function renderSpace(bust)
 	(net ? '<div class="bul-panel" id="swNet"><h2 class="h3" style="margin-top:0">Latest images from the internet</h2>' +
 		'<p class="muted" style="margin-top:0">From NASA SDO, GOES-18 SUVI (UW-SSEC) and NOAA SWPC. Nothing downloads by itself: press the button to fetch the newest images. This station needs internet access for it.</p>' +
 		'<div class="reader-nav"><span class="muted" id="swNetMsg">' + (bust ? 'Updated just now.' : '') + '</span><button type="button" class="btn" id="swNetGo">Download the latest images</button></div></div>' : '') +
-	(s ? '<div class="gallery">' + Object.keys(s.data).map(function (k) {
+	(s ? '<div class="gallery">' + (net ? sdoMovieTile() : '') + Object.keys(s.data).map(function (k) {
 		return '<a href="#/imagery/solar/' + enc(k) + '"><div class="media"><img loading="lazy" alt="" src="' + API.img('solar', k, 480) + (bust ? '&_=' + bust : '') + '" onerror="labNoThumb(this)"></div><h2 class="h3">' + esc(s.data[k].title) + '</h2></a>';
 	}).join('') + '</div>' : '<p class="empty">No space weather products are configured.</p>');
+	// NASA refreshes the movie through the day; fetch the newest copy every 15 minutes while the page is open
+	if (net) every(900000, function () { var v = document.getElementById('sdoMovie'); if (v) { v.src = sdoMovieUrl(); v.play().catch(function () {}); } });
 	var go = document.getElementById('swNetGo');
 	if (!go) return;
 	go.addEventListener('click', function () {
