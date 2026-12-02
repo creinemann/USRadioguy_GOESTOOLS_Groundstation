@@ -827,7 +827,7 @@ function sdoMovieTile()
 {
 	return '<a href="' + SDO_MOVIE + '" target="_blank" rel="noopener" title="Open NASA’s movie full size">' +
 		'<div class="media"><video id="sdoMovie" muted loop autoplay playsinline preload="auto" aria-label="The Sun in three extreme ultraviolet wavelengths, NASA’s latest movie" src="' + sdoMovieUrl() + '"></video></div>' +
-		'<h2 class="h3">SDO 211, 193 &amp; 171 Å movie</h2><p class="caption" style="margin:2px 0 0">NASA’s latest, played from NASA over the internet</p></a>';
+		'<h2 class="h3">211-193-171 Ångstroms SDO 36-Hour Imagery</h2></a>';
 }
 function renderSpace(bust)
 {
