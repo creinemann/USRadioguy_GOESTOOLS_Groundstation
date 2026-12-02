@@ -162,8 +162,9 @@ function renderOverview()
 		'<div class="hero-copy">' +
 			'<h1 class="display" id="heroTitle"></h1>' +
 			'<p class="lede" id="heroLede"></p>' +
-			'<div class="seg" role="group" aria-label="Satellite">' +
+			'<div class="sat-row"><div class="seg" role="group" aria-label="Satellite">' +
 				Object.keys(SATS).map(function (k) { return '<button type="button" data-sat="' + esc(k) + '">' + esc(SATS[k].tab || SATS[k].name) + '</button>'; }).join('') + '</div>' +
+				'<div class="wx-alerts compact" id="wxAlerts"></div></div>' +
 			'<div class="chips" role="group" aria-label="Product" id="heroChips"></div>' +
 			'<div class="timeline" id="heroTimeline"></div>' +
 			'<div class="hero-actions" id="heroActions"></div>' +
@@ -188,6 +189,7 @@ function renderOverview()
 	drawHero();
 	nowWeather(); nowRadar(); nowSun();
 	every(10000, nowReceivers);
+	every(120000, wxAlerts);
 }
 
 var heroStage = null;
@@ -738,8 +740,8 @@ function wxAlerts()
 		box.dataset.sig = sig;
 		var wasOpen = box.querySelector('.wx-alert-drop:not([hidden])') != null;
 		if (!items.length) { box.innerHTML = '<span class="wx-alert-none">No warnings in effect</span>'; return; }
-		box.innerHTML = '<button type="button" class="wx-alert-btn" aria-expanded="false" aria-controls="wxAlertDrop">' +
-				'<span aria-hidden="true">⚠</span> ' + esc(items[0].title) + (items.length > 1 ? ' <small>+' + (items.length - 1) + ' more</small>' : '') + ' <span aria-hidden="true">▾</span></button>' +
+		box.innerHTML = '<button type="button" class="wx-alert-btn" aria-expanded="false" aria-controls="wxAlertDrop" title="' + esc(items.map(function (it) { return it.title; }).join(', ')) + '">' +
+				'<span aria-hidden="true">⚠</span> ' + (box.classList.contains('compact') ? items.length + (items.length == 1 ? ' warning' : ' warnings') : esc(items[0].title) + (items.length > 1 ? ' <small>+' + (items.length - 1) + ' more</small>' : '')) + ' <span aria-hidden="true">▾</span></button>' +
 			'<div class="wx-alert-drop" id="wxAlertDrop" hidden>' + items.map(function (it)
 			{
 				return '<details class="wx-alert"' + (items.length == 1 ? ' open' : '') + '><summary><b>' + esc(it.title) + '</b>' + (it.sub ? '<span>' + esc(it.sub) + '</span>' : '') + '</summary>' +

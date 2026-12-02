@@ -577,3 +577,11 @@ body { overflow-x: clip; }
 .wx-alert p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
 .wx-alert a { color: #FFB3B6; }
 .wx-alert-src { margin: 12px 0 0; font-size: 12px; color: #D9A5A8; }
+/* the same warnings button on the overview, beside the satellite buttons */
+.sat-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 26px; position: relative; z-index: 30; }
+.hero-copy .sat-row .seg { margin-top: 0; }
+/* keep it beside the satellite buttons on wide screens (it may reach into the gap before the Earth) */
+.wx-alerts.compact .wx-alert-btn { padding: 8px 13px; font-size: 14px; white-space: nowrap; }
+.wx-alerts.compact .wx-alert-none { white-space: nowrap; }
+@media (min-width: 821px) { .sat-row { flex-wrap: nowrap; gap: 10px; } }
+@media (min-width: 821px) { .sat-row .seg, .sat-row .wx-alerts { flex: none; } .sat-row .seg button { white-space: nowrap; } }
