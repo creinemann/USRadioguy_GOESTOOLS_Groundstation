@@ -699,7 +699,7 @@ function titleCaseKeep(t) { t = String(t || '').trim(); return t == t.toUpperCas
 var WX_ALERT_KINDS = [
 	['hurricaneStatement', 'Hurricane local statement'], ['civilDangerWarnings', 'Civil danger warning'],
 	['localEmergencies', 'Local area emergency'], ['localEvacuations', 'Evacuation order'],
-	['amberAlerts', 'AMBER alert'], ['blueAlerts', 'Blue alert']
+	['amberAlerts', 'AMBER alert'], ['blueAlerts', 'Blue alert'], ['spaceWeatherAlerts', 'Space weather alert']
 ];
 function wxAlertParas(html)
 {
@@ -733,7 +733,13 @@ function wxAlerts()
 			var m = /Alert type:\s*<\/b>(.*?)<br/i.exec(h), o = /Issued By:\s*<\/b>(.*?)<br/i.exec(h), t = /Issue Time:\s*<\/b>(.*?)<br/i.exec(h);
 			items.push({ title: titleCaseKeep(m ? wxAlertText(m[1]) : 'Weather warning'), sub: [o && wxAlertText(o[1]), t && wxAlertText(t[1])].filter(Boolean).join(', '), paras: wxAlertParas(h.replace(/^[\s\S]*?Issue Time:[\s\S]*?<br\s*\/?>/i, '')) });
 		});
-		WX_ALERT_KINDS.forEach(function (k) { (a[k[0]] || []).forEach(function (h) { var ps = wxAlertParas(h); if (ps.length) items.push({ title: k[1], sub: '', paras: ps }); }); });
+		WX_ALERT_KINDS.forEach(function (k) { (a[k[0]] || []).forEach(function (h)
+		{
+			var ps = wxAlertParas(h); if (!ps.length) return;
+			// space weather messages name themselves, e.g. "ALERT: Geomagnetic K-index of 7"
+			var n = k[0] == 'spaceWeatherAlerts' ? /\b(ALERT|WATCH|WARNING):\s*([^.]{4,80})/.exec(ps.join(' ')) : null;
+			items.push({ title: n ? 'Space weather ' + n[1].toLowerCase() + ': ' + n[2].trim() : k[1], sub: '', paras: ps });
+		}); });
 		items = items.concat(res[1]);
 		var sig = JSON.stringify(items);
 		if (box.dataset.sig == sig) return;
@@ -747,7 +753,7 @@ function wxAlerts()
 				return '<details class="wx-alert"' + (items.length == 1 ? ' open' : '') + '><summary><b>' + esc(it.title) + '</b>' + (it.sub ? '<span>' + esc(it.sub) + '</span>' : '') + '</summary>' +
 					it.paras.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') + (it.link ? '<p><a href="' + esc(it.link) + '" target="_blank" rel="noopener">USGS details</a></p>' : '') + '</details>';
 			}).join('') +
-			'<p class="wx-alert-src">Warnings from National Weather Service bulletins received by satellite over EMWIN for this location. Earthquakes from the USGS feed.</p></div>';
+			'<p class="wx-alert-src">Warnings from National Weather Service bulletins received by satellite over EMWIN for this location, plus NOAA’s strongest space weather alerts and watches, also received over EMWIN. Earthquakes from the USGS feed.</p></div>';
 		var btn = box.querySelector('.wx-alert-btn'), drop = box.querySelector('.wx-alert-drop');
 		function show(on) { drop.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); }
 		btn.addEventListener('click', function (e) { e.stopPropagation(); show(drop.hidden); });
@@ -819,15 +825,20 @@ function renderWeather()
 }
 
 // ------------------------------------------------------------------ SPACE WEATHER
-// NASA's latest SDO movie, three wavelengths combined (21.1, 19.3 and 17.1 nm), played straight from NASA
+// Movies played straight from their source, and NOAA SWPC's daily solar activity summary
 // (only when the station was set up to use space weather from the internet)
-var SDO_MOVIE = 'https://sdo.gsfc.nasa.gov/assets/img/latest/mpeg/latest_1024_211193171.mp4';
-function sdoMovieUrl() { return SDO_MOVIE + '?t=' + Math.floor(Date.now() / 900000); }
-function sdoMovieTile()
+var SPACE_MOVIES = {
+	_sdo: { url: 'https://sdo.gsfc.nasa.gov/assets/img/latest/mpeg/latest_1024_211193171.mp4', title: '211-193-171 Ångstroms SDO 36-Hour Imagery', label: 'The Sun in three extreme ultraviolet wavelengths' },
+	latestWSAENLIL: { url: 'https://www.universemonitor.com/files/noaa/enlil/latest/enlil-7days.mp4', label: 'WSA-ENLIL solar wind prediction, 7 days', fit: 'contain' },
+	latestAURORAFORCST: { url: 'https://www.universemonitor.com/files/noaa/aurora/latest/aurora_both_1day.mp4', label: 'Aurora forecast, both hemispheres, last day', fit: 'contain' }
+};
+function spaceMovieUrl(m) { return m.url + '?t=' + Math.floor(Date.now() / 900000); }
+function spaceMovieTile(key, title)
 {
-	return '<a href="' + SDO_MOVIE + '" target="_blank" rel="noopener" title="Open NASA’s movie full size">' +
-		'<div class="media"><video id="sdoMovie" muted loop autoplay playsinline preload="auto" aria-label="The Sun in three extreme ultraviolet wavelengths, NASA’s latest movie" src="' + sdoMovieUrl() + '"></video></div>' +
-		'<h2 class="h3">211-193-171 Ångstroms SDO 36-Hour Imagery</h2></a>';
+	var m = SPACE_MOVIES[key];
+	return '<a href="' + esc(m.url) + '" target="_blank" rel="noopener" title="Open the movie full size">' +
+		'<div class="media"><video data-movie="' + esc(key) + '" muted loop autoplay playsinline preload="auto"' + (m.fit ? ' style="object-fit:' + m.fit + '"' : '') + ' aria-label="' + esc(m.label) + '" src="' + esc(spaceMovieUrl(m)) + '"></video></div>' +
+		'<h2 class="h3">' + esc(title || m.title) + '</h2></a>';
 }
 function renderSpace(bust)
 {
@@ -837,11 +848,13 @@ function renderSpace(bust)
 	(net ? '<div class="bul-panel" id="swNet"><h2 class="h3" style="margin-top:0">Latest images from the internet</h2>' +
 		'<p class="muted" style="margin-top:0">From NASA SDO, GOES-18 SUVI (UW-SSEC) and NOAA SWPC. Nothing downloads by itself: press the button to fetch the newest images. This station needs internet access for it.</p>' +
 		'<div class="reader-nav"><span class="muted" id="swNetMsg">' + (bust ? 'Updated just now.' : '') + '</span><button type="button" class="btn" id="swNetGo">Download the latest images</button></div></div>' : '') +
-	(s ? '<div class="gallery">' + (net ? sdoMovieTile() : '') + Object.keys(s.data).map(function (k) {
+	(net ? '<div class="bul-panel sw-sum" id="swSum"><h2 class="h3" style="margin-top:0">Solar activity summary</h2><p class="muted">Loading NOAA’s latest summary…</p></div>' : '') +
+	(s ? '<div class="gallery">' + (net ? spaceMovieTile('_sdo') : '') + Object.keys(s.data).map(function (k) {
+		if (net && SPACE_MOVIES[k]) return spaceMovieTile(k, s.data[k].title);
 		return '<a href="#/imagery/solar/' + enc(k) + '"><div class="media"><img loading="lazy" alt="" src="' + API.img('solar', k, 480) + (bust ? '&_=' + bust : '') + '" onerror="labNoThumb(this)"></div><h2 class="h3">' + esc(s.data[k].title) + '</h2></a>';
 	}).join('') + '</div>' : '<p class="empty">No space weather products are configured.</p>');
-	// NASA refreshes the movie through the day; fetch the newest copy every 15 minutes while the page is open
-	if (net) every(900000, function () { var v = document.getElementById('sdoMovie'); if (v) { v.src = sdoMovieUrl(); v.play().catch(function () {}); } });
+	// the movies are remade through the day; fetch the newest copies every 15 minutes while the page is open
+	if (net) { every(900000, function () { document.querySelectorAll('video[data-movie]').forEach(function (v) { var u = spaceMovieUrl(SPACE_MOVIES[v.dataset.movie]); if (v.src != u) { v.src = u; v.play().catch(function () {}); } }); }); every(1800000, swSummary); }
 	var go = document.getElementById('swNetGo');
 	if (!go) return;
 	go.addEventListener('click', function () {
@@ -863,6 +876,30 @@ function renderSpace(bust)
 			}
 		}).catch(function () { msg.textContent = 'The download did not work. Check that this station can reach the internet.'; go.disabled = false; });
 	});
+}
+
+// NOAA SWPC's forecast discussion (updated twice a day): the solar activity summary and forecasts
+function swSummary()
+{
+	var box = document.getElementById('swSum');
+	if (!box) return;
+	fetch('https://services.swpc.noaa.gov/text/discussion.txt', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw r.status; return r.text(); }).then(function (t)
+	{
+		var issued = (/^:Issued:\s*(.+)$/m.exec(t) || [])[1] || '', html = '';
+		t.replace(/\r/g, '').split(/\n\s*\n/).forEach(function (blk)
+		{
+			var lines = blk.split('\n').filter(function (l) { return l.trim() && !/^[:#]/.test(l); });
+			if (!lines.length) return;
+			var first = lines[0].trim(), m = /^\.(.+?)\.\.\.\s*(.*)$/.exec(first);
+			if (lines.length == 1 && !m && first.length < 40) { html += '<h3>' + esc(first) + '</h3>'; return; }
+			var sub = '';
+			if (m) { sub = m[1].replace(/^24 hr Summary$/i, '24-hour summary'); lines[0] = m[2]; }
+			var text = lines.join(' ').replace(/\s+/g, ' ').replace(/\.(?=[A-Z])/g, '. ').trim();
+			if (text) html += '<p>' + (sub ? '<b>' + esc(sub) + ':</b> ' : '') + esc(text) + '</p>';
+		});
+		box.innerHTML = '<h2 class="h3" style="margin-top:0">Solar activity summary</h2>' +
+			'<p class="muted" style="margin-top:0">NOAA Space Weather Prediction Center' + (issued ? ', issued ' + esc(issued) : '') + '</p>' + html;
+	}).catch(function () { box.innerHTML = '<h2 class="h3" style="margin-top:0">Solar activity summary</h2><p class="muted">NOAA’s summary could not be loaded (it comes over the internet).</p>'; });
 }
 
 // ------------------------------------------------------------------ RECEIVERS
