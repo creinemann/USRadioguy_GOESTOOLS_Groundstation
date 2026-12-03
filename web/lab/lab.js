@@ -1600,6 +1600,9 @@ function dcsMapMake(L, el)
 {
 	var m = L.map(el, { scrollWheelZoom: false, worldCopyJump: true, zoomControl: true });
 	L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18,
+		// OpenStreetMap refuses tiles without a Referer; some sites send "Referrer-Policy: same-origin"
+		// (Cloudflare, security headers), so ask for one on the tiles themselves
+		referrerPolicy: 'strict-origin-when-cross-origin',
 		attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(m);
 	pageCleanup.push(function () { try { m.remove(); } catch (e) {} });
 	return m;
