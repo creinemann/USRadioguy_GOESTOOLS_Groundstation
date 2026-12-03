@@ -587,3 +587,4 @@ body { overflow-x: clip; }
 @media (min-width: 821px) { .sat-row .seg, .sat-row .wx-alerts { flex: none; } .sat-row .seg button { white-space: nowrap; } }
 /* map lines laid over GOES products saved without a map (Dec 2026) */
 .plate .disk img.maplines { opacity: 1; z-index: 2; pointer-events: none; transition: none; }
+.plate .disk img.maplines[hidden] { display: none; }   /* the site-wide img rule would otherwise keep it showing */

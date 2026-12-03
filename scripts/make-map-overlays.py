@@ -70,7 +70,7 @@ def svg(segs):
         d.append(''.join(cmd))
     n = SIZE * SCALE
     return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" preserveAspectRatio="none">'
-            '<path fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.1" vector-effect="non-scaling-stroke" '
+            '<path fill="none" stroke="#fff" stroke-opacity=".6" stroke-width=".6" vector-effect="non-scaling-stroke" '
             'stroke-linejoin="round" d="%s"/></svg>\n') % (n, n, ''.join(d))
 
 if __name__ == '__main__':

@@ -221,7 +221,7 @@ function drawHero()
 	var mapFile = { east: 'goes-east', west: 'goes-west' }[state.sat];
 	if (mapFile && /NIGHTLUT|CUSTOMLUT|GeoColor|GeoFusion|Fires/i.test(sub))
 	{
-		var lines = el('<img class="maplines" alt="" src="maps/' + mapFile + '.svg">'), on = labPref('mapLines') == '1';
+		var lines = el('<img class="maplines" alt="" src="maps/' + mapFile + '.svg?v=2">'), on = labPref('mapLines') == '1';
 		lines.hidden = !on;
 		disk.appendChild(lines);
 		var mb = el('<button type="button" class="btn ghost" aria-pressed="' + on + '">Map lines: ' + (on ? 'on' : 'off') + '</button>');
@@ -531,9 +531,9 @@ function renderEmwin(view)
 			// messages arrive oldest first; show the newest first, like the classic page
 			var back = all.length - 1 - at;
 			panel.innerHTML =
-				(all.length > 1 ? '<div class="reader-nav"><button type="button" class="btn ghost" data-step="1"' + (back == 0 ? ' disabled' : '') + '>Newer</button>' +
+				(all.length > 1 ? '<div class="reader-nav"><button type="button" class="btn ghost" data-step="1"' + (back == 0 ? ' disabled' : '') + '>‹ Newer</button>' +
 					'<span class="muted">' + (back == 0 ? 'Newest' : back + (back == 1 ? ' message' : ' messages') + ' back') + ', ' + all.length + ' in all</span>' +
-					'<button type="button" class="btn ghost" data-step="-1"' + (at == 0 ? ' disabled' : '') + '>Older</button></div>' : '') +
+					'<button type="button" class="btn ghost" data-step="-1"' + (at == 0 ? ' disabled' : '') + '>Older ›</button></div>' : '') +
 				'<div class="bulletin">' + paras.map(function (t, k) { return '<p' + (k == 0 ? ' class="b-head"' : '') + '>' + esc(t) + '</p>'; }).join('') + '</div>';
 			panel.querySelectorAll('[data-step]').forEach(function (btn) { btn.addEventListener('click', function () { showMsg(panel, i, at + +btn.dataset.step); }); });
 		}
