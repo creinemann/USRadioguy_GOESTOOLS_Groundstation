@@ -39,6 +39,8 @@ function getJSON(url) { return fetch(url, { cache: 'no-store' }).then(function (
 function every(ms, fn) { fn(); timers.push(setInterval(fn, ms)); }
 function fmt(v, d) { return v == null || isNaN(v) ? '–' : Number(v).toFixed(d || 0); }
 function el(html) { var t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; }
+// small per-browser settings (localStorage can be missing or full; then nothing is remembered)
+function labPref(k, v) { try { if (v === undefined) return localStorage.getItem('lab.' + k); localStorage.setItem('lab.' + k, v); } catch (e) { return null; } }
 function item(id, sub) { return config && config.categories[id] && config.categories[id].data[sub]; }
 
 var timeFmt = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' });
@@ -213,6 +215,23 @@ function drawHero()
 
 	var actions = document.getElementById('heroActions');
 	actions.innerHTML = '';
+	// Map lines (Dec 2026): GOES products saved without a map (Color, GeoColor, GeoFusion,
+	// Fires) can have borders and coastlines laid over them. The overlays come from
+	// scripts/make-map-overlays.py, projected the same way as goesproc's map lines.
+	var mapFile = { east: 'goes-east', west: 'goes-west' }[state.sat];
+	if (mapFile && /NIGHTLUT|CUSTOMLUT|GeoColor|GeoFusion|Fires/i.test(sub))
+	{
+		var lines = el('<img class="maplines" alt="" src="maps/' + mapFile + '.svg">'), on = labPref('mapLines') == '1';
+		lines.hidden = !on;
+		disk.appendChild(lines);
+		var mb = el('<button type="button" class="btn ghost" aria-pressed="' + on + '">Map lines: ' + (on ? 'on' : 'off') + '</button>');
+		mb.addEventListener('click', function ()
+		{
+			on = !on; lines.hidden = !on; labPref('mapLines', on ? '1' : '0');
+			mb.setAttribute('aria-pressed', on); mb.textContent = 'Map lines: ' + (on ? 'on' : 'off');
+		});
+		actions.appendChild(mb);
+	}
 	if (it.videoPath)
 	{
 		var playing = false;
@@ -509,10 +528,12 @@ function renderEmwin(view)
 		{
 			var all = cards[i].msgs;
 			var paras = bulletinParas(all[at]);
+			// messages arrive oldest first; show the newest first, like the classic page
+			var back = all.length - 1 - at;
 			panel.innerHTML =
-				(all.length > 1 ? '<div class="reader-nav"><button type="button" class="btn ghost" data-step="-1"' + (at == 0 ? ' disabled' : '') + '>Previous</button>' +
-					'<span class="muted">Message ' + (at + 1) + ' of ' + all.length + '</span>' +
-					'<button type="button" class="btn ghost" data-step="1"' + (at == all.length - 1 ? ' disabled' : '') + '>Next</button></div>' : '') +
+				(all.length > 1 ? '<div class="reader-nav"><button type="button" class="btn ghost" data-step="1"' + (back == 0 ? ' disabled' : '') + '>Newer</button>' +
+					'<span class="muted">' + (back == 0 ? 'Newest' : back + (back == 1 ? ' message' : ' messages') + ' back') + ', ' + all.length + ' in all</span>' +
+					'<button type="button" class="btn ghost" data-step="-1"' + (at == 0 ? ' disabled' : '') + '>Older</button></div>' : '') +
 				'<div class="bulletin">' + paras.map(function (t, k) { return '<p' + (k == 0 ? ' class="b-head"' : '') + '>' + esc(t) + '</p>'; }).join('') + '</div>';
 			panel.querySelectorAll('[data-step]').forEach(function (btn) { btn.addEventListener('click', function () { showMsg(panel, i, at + +btn.dataset.step); }); });
 		}
@@ -524,7 +545,7 @@ function renderEmwin(view)
 				btn.setAttribute('aria-expanded', !open);
 				panel.hidden = open;
 				btn.closest('.acc').classList.toggle('open', !open);
-				if (!open && !panel.firstChild) showMsg(panel, i, 0);
+				if (!open && !panel.firstChild) showMsg(panel, i, cards[i].msgs.length - 1);
 			});
 		});
 	}).catch(function () { body.innerHTML = '<p class="empty">The bulletins could not be read. Check that the EMWIN folder is reachable, then reload.</p>'; });
