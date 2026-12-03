@@ -10,3 +10,4 @@ web/videos/*.mp4
 web/videos/*.rendering.mp4
 # Python
 __pycache__/
+install.log

@@ -51,6 +51,29 @@ ask()  { # ask VAR "question" "default"   (your answer from the last run is the 
 command -v sudo >/dev/null || die "sudo is required."
 [ -f "$REPO/web/index.php" ] || die "Run install.sh from the repository folder."
 
+# Over SSH, a dropped connection stops the installer partway (often during the long
+# package downloads), leaving the station half set up. Offer to run it inside tmux,
+# which keeps going on the Pi if the connection drops; reconnect with: tmux attach -t groundstation
+if [ -n "${SSH_CONNECTION:-}" ] && [ -z "${TMUX:-}${STY:-}" ] && [ "$NONINTERACTIVE" != 1 ] && [ "${GS_NO_TMUX:-0}" != 1 ]; then
+	printf '\n    You are connected over SSH. If the connection drops, the install stops partway.\n'
+	read -r -p "    Run the install inside tmux so it keeps going if SSH drops? yes/no [yes]: " __t || true
+	if [[ "${__t:-yes}" == y* ]]; then
+		command -v tmux >/dev/null || { echo "    Installing tmux..."; sudo apt-get install -y -qq tmux >/dev/null; }
+		if command -v tmux >/dev/null; then
+			__args=""; [ $# -gt 0 ] && printf -v __args ' %q' "$@"
+			echo "    Starting. If SSH drops, log back in and run:  tmux attach -t groundstation"
+			sleep 2
+			exec tmux new-session -A -s groundstation "cd $(printf '%q' "$REPO") && GS_NO_TMUX=1 ./install.sh${__args}; echo; read -r -p 'Install finished. Press Enter to close this window... ' _"
+		fi
+		warn "tmux could not be installed - continuing without it"
+	fi
+fi
+
+# Everything shown on screen is also saved to install.log in this folder
+LOG="$REPO/install.log"
+{ echo; echo "===== install.sh started $(date '+%Y-%m-%d %H:%M:%S') by $RUN_USER ====="; } >>"$LOG" 2>/dev/null || LOG=""
+if [ -n "$LOG" ]; then exec > >(tee -a "$LOG") 2>&1; fi
+
 cat <<'BANNER'
 
    USRadioguy GOESTOOLS Ground Station installer
@@ -473,6 +496,7 @@ cat <<EOF
    Settings:  $REPO/web/config/station.ini   (name, receivers, Grafana)
               /etc/goestools/goesrecv.conf    (gain, SDR)
    Update later:  cd $REPO && git pull && ./install.sh
+   Install log:   ${LOG:-(not saved)}
 
    Original software:
      * Vitality GOES: (c) 2022-2025 Jamie Vital
