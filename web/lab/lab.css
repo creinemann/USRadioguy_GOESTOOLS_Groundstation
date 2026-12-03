@@ -588,10 +588,3 @@ body { overflow-x: clip; }
 /* map lines laid over GOES products saved without a map (Dec 2026) */
 .plate .disk img.maplines { opacity: 1; z-index: 2; pointer-events: none; transition: none; }
 .plate .disk img.maplines[hidden] { display: none; }   /* the site-wide img rule would otherwise keep it showing */
-/* Signal page (preview, Dec 2026) */
-.sig canvas { display: block; width: 100%; background: #05070f; }
-.sig-spec { border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; margin-bottom: 18px; }
-.sig-spec #sigSpec { height: 200px; } .sig-spec #sigFall { height: 260px; image-rendering: pixelated; }
-.sig-axis { display: flex; justify-content: space-between; padding: 6px 12px; font-size: 12px; }
-.sig-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
-.sig-box h2 { margin-top: 0; } .sig-box #sigConst { width: 100%; max-width: 260px; aspect-ratio: 1; height: auto; border-radius: 8px; }

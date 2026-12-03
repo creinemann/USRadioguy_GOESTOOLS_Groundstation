@@ -923,68 +923,6 @@ function swSummary()
 	}).catch(function () { box.innerHTML = '<h2 class="h3" style="margin-top:0">Solar activity summary</h2><p class="muted">NOAA’s summary could not be loaded (it comes over the internet).</p>'; });
 }
 
-// ------------------------------------------------------------------ SIGNAL (preview, Dec 2026)
-// Proof of concept for the live signal page: spectrum, waterfall, constellation and decoder
-// status, drawn from SIMULATED data. The live version will read goesrecv's sample and stats
-// streams through a small service on each Pi (plan: project note signal-page-plan.md).
-function renderSignal()
-{
-	main.innerHTML =
-	'<header class="page-head"><h1 class="display">Signal</h1><p class="lede">A live look at what each receiver hears: the HRIT signal’s spectrum and waterfall, the demodulator’s constellation, and the decoder’s lock. <b>Preview:</b> the display below runs on simulated data to show the layout; live data from the receivers comes next.</p></header>' +
-	'<div class="sig">' +
-		'<div class="sig-spec"><canvas id="sigSpec" width="1200" height="200"></canvas><canvas id="sigFall" width="1200" height="260"></canvas>' +
-			'<div class="sig-axis muted"><span>1693.1 MHz</span><span>1694.1 MHz · GOES-19 HRIT</span><span>1695.1 MHz</span></div></div>' +
-		'<div class="sig-row">' +
-			'<div class="bul-panel sig-box"><h2 class="h3">BPSK constellation</h2><canvas id="sigConst" width="260" height="260"></canvas></div>' +
-			'<div class="bul-panel sig-box"><h2 class="h3">Demodulator</h2><dl class="facts" id="sigDemod"></dl></div>' +
-			'<div class="bul-panel sig-box"><h2 class="h3">Decoder</h2><dl class="facts" id="sigDec"></dl></div>' +
-		'</div>' +
-		'<p class="caption">Simulated preview. Centre 1694.1 MHz, 2.4 MS/s view, HRIT about 1.2 MHz wide.</p>' +
-	'</div>';
-	var spec = document.getElementById('sigSpec'), fall = document.getElementById('sigFall'), cons = document.getElementById('sigConst');
-	var sx = spec.getContext('2d'), fx = fall.getContext('2d'), cx = cons.getContext('2d'), N = 600, avg = null, t = 0;
-	function pal(v) { // dark blue -> blue -> yellow -> red, like SatDump's classic palette
-		var s = [[10, 10, 60], [40, 80, 220], [250, 240, 120], [255, 170, 0], [210, 20, 20]], p = Math.max(0, Math.min(.999, v)) * (s.length - 1), i = Math.floor(p), f = p - i;
-		return 'rgb(' + [0, 1, 2].map(function (k) { return Math.round(s[i][k] + (s[i + 1][k] - s[i][k]) * f); }).join(',') + ')';
-	}
-	function frame()
-	{
-		if (!document.getElementById('sigSpec')) return;
-		t++;
-		var row = [];
-		for (var i = 0; i < N; i++)
-		{
-			var x = (i - N / 2) / (N / 2), shape = 1 / (1 + Math.pow(Math.abs(x) / .5, 10));        // flat-topped HRIT
-			var floor = -60 + 2 * Math.exp(-Math.pow((x + .8) / .02, 2)) * 3;                      // a spur near the edge
-			row.push(floor + 7.5 * shape + (Math.random() - .5) * 1.6);
-		}
-		avg = avg ? avg.map(function (v, i) { return v * .8 + row[i] * .2; }) : row;
-		sx.fillStyle = '#05070f'; sx.fillRect(0, 0, spec.width, spec.height);
-		sx.strokeStyle = 'rgba(255,255,255,.08)';
-		for (var g = 0; g < 6; g++) { sx.beginPath(); sx.moveTo(0, g * 40); sx.lineTo(spec.width, g * 40); sx.stroke(); }
-		sx.strokeStyle = '#4fd8ff'; sx.lineWidth = 1.5; sx.beginPath();
-		avg.forEach(function (v, i) { var X = i / (N - 1) * spec.width, Y = spec.height - (v + 64) / 14 * spec.height; i ? sx.lineTo(X, Y) : sx.moveTo(X, Y); });
-		sx.stroke();
-		fx.drawImage(fall, 0, 1);                                                                   // scroll down one line
-		row.forEach(function (v, i) { fx.fillStyle = pal((v + 61) / 10); fx.fillRect(i / N * fall.width, 0, fall.width / N + 1, 1); });
-		cx.fillStyle = '#05070f'; cx.fillRect(0, 0, 260, 260);
-		cx.fillStyle = '#3cff5a';
-		for (var k = 0; k < 400; k++)
-		{
-			var b = Math.random() < .5 ? -1 : 1, n1 = (Math.random() + Math.random() + Math.random() - 1.5) * .45, n2 = (Math.random() + Math.random() + Math.random() - 1.5) * .45;
-			cx.fillRect(130 + (b * .55 + n1) * 110, 130 + n2 * 110, 2, 2);
-		}
-		if (t % 10 == 1)
-		{
-			var snr = 7.8 + Math.random() * .6;
-			document.getElementById('sigDemod').innerHTML = '<dt>SNR</dt><dd>' + snr.toFixed(1) + ' dB</dd><dt>Frequency offset</dt><dd>' + Math.round(2600 + Math.random() * 200) + ' Hz</dd><dt>Gain</dt><dd>49</dd>';
-			document.getElementById('sigDec').innerHTML = '<dt>Viterbi</dt><dd><span class="dot ok"></span> Synced, BER ' + (.03 + Math.random() * .01).toFixed(3) + '</dd><dt>Deframer</dt><dd><span class="dot ok"></span> Synced</dd><dt>Reed-Solomon</dt><dd>' + Math.round(Math.random() * 3) + ' bytes corrected</dd><dt>Packets</dt><dd>' + Math.round(54 + Math.random() * 3) + ' a second</dd>';
-		}
-	}
-	for (var w = 0; w < 260; w++) frame();   // fill the waterfall before the page shows
-	timers.push(setInterval(frame, 100));
-}
-
 // ------------------------------------------------------------------ RECEIVERS
 // small signal-quality gauge for each receiver (same scale as Dish alignment); taps open Dish alignment
 function rxGaugeArc()
@@ -1973,7 +1911,6 @@ function route()
 	else if (page == 'space') renderSpace();
 	else if (page == 'receivers') renderReceivers();
 	else if (page == 'align') renderAlign(parts[1]);
-	else if (page == 'signal') renderSignal();
 	else if (page == 'dcs') renderDcs(parts[1]);
 	else if (page == 'settings') renderSettings();
 	else if (page == 'credits') renderCredits();
