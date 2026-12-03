@@ -11,8 +11,9 @@ goesproc (map_drawer.cc) uses PROJ "geos" with sweep x and h = 35786023 m, and
 puts a point at column = COFF + x * 0.000499, line = LOFF - y * 0.000499 on the
 5424-pixel full disk (COFF = LOFF = 2712). GOES-19 is drawn at 75.2 W and GOES-18
 at 137.0 W: checked against coastlines and islands in real USRG GeoColor images
-(3 Dec 2026). (goesproc itself moves GOES-East to 75.0 W, a correction meant for
-GOES-16, which leaves its own map lines on GOES-19 about 0.2 degrees too far west.)
+(3 Dec 2026). goesproc agrees from goestools commit ac9fa0d on; before that it moved
+GOES-19 to 75.0 W (a correction meant only for GOES-16), so its own map lines sat
+about 0.2 degrees west of the coastlines.
 
 Usage: make-map-overlays.py NE_DIR OUT_DIR
 """
