@@ -41,6 +41,7 @@ $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES); };
 			<a href="#/receivers" data-route="receivers">Receivers</a>
 			<a href="#/dcs" data-route="dcs">DCS</a>
 			<a href="#/settings" data-route="settings">Settings</a>
+			<a href="#/signal" data-route="signal">Signal</a>
 			<a href="#/align" data-route="align">Dish alignment</a>
 			<a href="#/credits" data-route="credits">Credits</a>
 		</nav>
