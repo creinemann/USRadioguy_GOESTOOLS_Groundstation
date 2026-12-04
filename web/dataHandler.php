@@ -1034,100 +1034,32 @@ elseif($_GET['type'] == "alertJSON")
 		}
 		if($messageStart == 0) { if($why) $returnData['why']['files'][] = basename($thisFile) . ": left out, no 'National Weather Service' header"; continue; }
 		
-		for($i = $messageStart; $i < count($weatherData); $i++)
-		{
-			$line = trim($weatherData[$i]);
-			
-			//End of message
-			if(($line == "&&" || $line == "$$") && $messageEnd == 0) $messageEnd = $i - 1;
-			
-			//Forecast zones / counties (UGC lines), and their expiry ddhhmm
-			if(preg_match('/^[A-Z]{2}[CZ][0-9]{3}[->]/', $line))
-			{
-				$ugc = $line;
-				while(substr($ugc, -1) != "-" || !preg_match('/-[0-9]{6}-$/', $ugc))
-				{
-					if(!isset($weatherData[$i + 1]) || !preg_match('/^[A-Z0-9>-]+$/', trim($weatherData[$i + 1]))) break;
-					$ugc .= trim($weatherData[++$i]);
-				}
-				if(preg_match('/-([0-9]{6})-$/', $ugc, $m) && $ugcExpire === null) $ugcExpire = $m[1];
-				$prefix = "";
-				foreach(explode("-", $ugc) as $part)
-				{
-					if(preg_match('/^([A-Z]{2}[CZ])([0-9]{3})(>([0-9]{3}))?$/', $part, $m))
-					{
-						$prefix = $m[1];
-						$from = intval($m[2]); $to = isset($m[4]) ? intval($m[4]) : $from;
-					}
-					elseif($prefix != "" && preg_match('/^([0-9]{3})(>([0-9]{3}))?$/', $part, $m))
-					{
-						$from = intval($m[1]); $to = isset($m[3]) ? intval($m[3]) : $from;
-					}
-					else continue;
-					for($n = $from; $n <= $to && $n - $from < 1000; $n++) $zones[] = $prefix . sprintf("%03d", $n);
-				}
-				continue;
-			}
-			
-			//"* Until 1100 PM CST." gives the expiry directly
-			if($expireTime === null && stripos($line, "* Until") === 0 &&
-				preg_match("/^(?<time>[0-9]* [A-Z]*)(\s+[A-Z]*\s+)(?<date>.*)$/i", $issueTime, $issueTimeParts))
-			{
-				$issueTimeParts['time'] = substr_replace($issueTimeParts['time'], ":", -5, 0);
-				$expireTimeStr = substr_replace(substr(str_replace("* Until ", "", $line), 0, -1), ":", -9, 0);
-				$base = strtotime($issueTimeParts['date']." ".$issueTimeParts['time']);
-				$parsed = strtotime($expireTimeStr, $base ?: time());
-				if($parsed !== false) $expireTime = $parsed;
-			}
-			
-			//Map outline
-			if(stripos($line, "LAT...LON") === 0)
-			{
-				$nextString = trim(str_replace("LAT...LON", "", $line));
-				while(preg_match("/^[0-9]{4} [0-9]{4,5}/", $nextString))
-				{
-					$cordParts = preg_split("/\s+/", $nextString);
-					for($j = 0; $j + 1 < count($cordParts); $j += 2)
-					{
-						if(!is_numeric($cordParts[$j]) || !is_numeric($cordParts[$j + 1])) break;
-						$geoLat[] = $cordParts[$j] / 100;
-						$geoLon[] = -($cordParts[$j + 1] / 100);
-					}
-					if(!isset($weatherData[$i + 1])) break;
-					$nextString = trim($weatherData[++$i]);
-				}
-			}
-		}
-		if($messageEnd < $messageStart) $messageEnd = count($weatherData) - 1;
-		
-		//Expiry from the zone line (ddhhmm UTC) when there's no "* Until"
-		if($expireTime === null && $ugcExpire !== null)
-		{
-			$t = new DateTime("@" . filemtime($thisFile));
-			$day = intval(substr($ugcExpire, 0, 2));
-			$month = intval($t->format('n')) + ($day < intval($t->format('j')) ? 1 : 0);
-			$t->setDate(intval($t->format('Y')), $month, $day);
-			$t->setTime(intval(substr($ugcExpire, 2, 2)), intval(substr($ugcExpire, 4, 2)));
-			$expireTime = $t->getTimestamp();
-		}
-		if($expireTime !== null && time() > $expireTime) { if($why) $returnData['why']['files'][] = basename($thisFile) . ": left out, expired " . gmdate("Y-m-d H:i", $expireTime) . " UTC"; continue; }
-		
-		//Does it cover this location?
+		//Segmented products (Dec 2026): one bulletin can hold several sections, each for its own
+		//zones and ending in "$$" - e.g. a cancellation for one area followed by new advisories for
+		//others. Each section is checked and shown on its own, and cancelled/expired ones are left out.
 		$here = $currentSettings[$selectedProfile];
-		if(count($geoLat) > 2 && isset($here['lat'], $here['lon']) && is_numeric($here['lat']) && is_numeric($here['lon']))
+		$shownAny = false;
+		foreach(warningSegments($weatherData, $messageStart, $issueTime, filemtime($thisFile)) as $sn => $seg)
 		{
-			if(!is_in_polygon(count($geoLat) - 1, $geoLon, $geoLat, $here['lon'], $here['lat'])) { if($why) $returnData['why']['files'][] = basename($thisFile) . ": left out, its outline doesn't cover this location"; continue; }
+			$label = basename($thisFile) . " section " . ($sn + 1);
+			if($seg['cancelled']) { if($why) $returnData['why']['files'][] = "$label: left out, cancelled/expired (VTEC " . implode(",", $seg['actions']) . ")"; continue; }
+			if($seg['expire'] !== null && time() > $seg['expire']) { if($why) $returnData['why']['files'][] = "$label: left out, expired " . gmdate("Y-m-d H:i", $seg['expire']) . " UTC"; continue; }
+			if(count($seg['lat']) > 2 && isset($here['lat'], $here['lon']) && is_numeric($here['lat']) && is_numeric($here['lon']))
+			{
+				if(!is_in_polygon(count($seg['lat']) - 1, $seg['lon'], $seg['lat'], $here['lon'], $here['lat'])) { if($why) $returnData['why']['files'][] = "$label: left out, its outline doesn't cover this location"; continue; }
+			}
+			elseif(count(preg_grep('/^[A-Z]{2}Z/', $seg['zones'])) > 0 && !empty($here['wxZone']))
+			{
+				if(!in_array($here['wxZone'], $seg['zones'])) { if($why) $returnData['why']['files'][] = "$label: left out, zones " . implode(" ", array_slice($seg['zones'], 0, 40)) . " don't include " . $here['wxZone']; continue; }
+			}
+			$title = $seg['headline'] !== "" && (stripos($alertType, "BULLETIN") === 0 || stripos($alertType, "URGENT") === 0 || $sn > 0) ? $seg['headline'] : $alertType;
+			if($why) $returnData['why']['files'][] = "$label: SHOWN (" . $title . ($seg['expire'] !== null ? ", expires " . gmdate("Y-m-d H:i", $seg['expire']) . " UTC" : "") . ")";
+			$returnData['weatherWarnings'][] = "<b>Alert type: </b>" . htmlspecialchars($title) . "<br />" .
+				"<b>Issued By: </b>" . htmlspecialchars($issuingOffice) . "<br />" .
+				"<b>Issue Time: </b>" . htmlspecialchars($issueTime) . "<br />" .
+				linesToParagraphs($seg['text'], 0)[0];
+			$shownAny = true;
 		}
-		elseif(count(preg_grep('/^[A-Z]{2}Z/', $zones)) > 0 && !empty($here['wxZone']))
-		{
-			if(!in_array($here['wxZone'], $zones)) { if($why) $returnData['why']['files'][] = basename($thisFile) . ": left out, zones " . implode(" ", array_slice($zones, 0, 40)) . " don't include " . $here['wxZone']; continue; }
-		}
-		
-		if($why) $returnData['why']['files'][] = basename($thisFile) . ": SHOWN (" . $alertType . ($expireTime !== null ? ", expires " . gmdate("Y-m-d H:i", $expireTime) . " UTC" : "") . ")";
-		$returnData['weatherWarnings'][] = "<b>Alert type: </b>" . htmlspecialchars($alertType) . "<br />" .
-			"<b>Issued By: </b>" . htmlspecialchars($issuingOffice) . "<br />" .
-			"<b>Issue Time: </b>" . htmlspecialchars($issueTime) . "<br />" .
-			linesToParagraphs(array_slice($weatherData, $messageStart, $messageEnd - $messageStart + 1), 0)[0];
 	}
 	
 
@@ -1828,4 +1760,103 @@ elseif($_GET['type'] == "weatherJSON")
 	echo json_encode($returnData);
 }
 else die();
+
+//Split a warning bulletin into its "$$" sections and read each one: zones (UGC), expiry,
+//VTEC actions (NEW/CON/EXT/CAN/EXP...), headline, map outline and the text to show.
+function warningSegments($weatherData, $messageStart, $issueTime, $fileTime)
+{
+	$segs = []; $cur = [];
+	for($i = $messageStart; $i < count($weatherData); $i++)
+	{
+		if(trim($weatherData[$i]) == "$$") { if(count($cur)) $segs[] = $cur; $cur = []; continue; }
+		$cur[] = $weatherData[$i];
+	}
+	if(count(array_filter($cur, function($l) { return trim($l) != ""; }))) $segs[] = $cur;
+	//text before the first zone line is a product-wide preamble, not a section of its own
+	$out = [];
+	foreach($segs as $lines)
+	{
+		$zones = []; $ugcExpire = null; $expire = null; $actions = []; $headline = ""; $lat = []; $lon = [];
+		$textStart = 0; $textEnd = count($lines) - 1; $hasUgc = false;
+		for($i = 0; $i < count($lines); $i++)
+		{
+			$line = trim($lines[$i]);
+			if($line == "&&" && $textEnd == count($lines) - 1) $textEnd = $i - 1;
+			if(preg_match('/^[A-Z]{2}[CZ][0-9]{3}[->]/', $line))
+			{
+				$hasUgc = true; $ugc = $line;
+				while(!preg_match('/-[0-9]{6}-$/', $ugc))
+				{
+					if(!isset($lines[$i + 1]) || !preg_match('/^[A-Z0-9>-]+$/', trim($lines[$i + 1]))) break;
+					$ugc .= trim($lines[++$i]);
+				}
+				if(preg_match('/-([0-9]{6})-$/', $ugc, $m) && $ugcExpire === null) $ugcExpire = $m[1];
+				$prefix = "";
+				foreach(explode("-", $ugc) as $part)
+				{
+					if(preg_match('/^([A-Z]{2}[CZ])([0-9]{3})(>([0-9]{3}))?$/', $part, $m)) { $prefix = $m[1]; $from = intval($m[2]); $to = isset($m[4]) ? intval($m[4]) : $from; }
+					elseif($prefix != "" && preg_match('/^([0-9]{3})(>([0-9]{3}))?$/', $part, $m)) { $from = intval($m[1]); $to = isset($m[3]) ? intval($m[3]) : $from; }
+					else continue;
+					for($n = $from; $n <= $to && $n - $from < 1000; $n++) $zones[] = $prefix . sprintf("%03d", $n);
+				}
+				$textStart = $i + 1;
+				continue;
+			}
+			//VTEC, e.g. /O.CAN.PAJK.WI.Y.0012.000000T0000Z-261204T1500Z/
+			if(preg_match('/^\/[OTEX]\.([A-Z]{3})\.[A-Z]{4}\.[A-Z]{2}\.[A-Z]\.[0-9]{4}\.[0-9]{6}T[0-9]{4}Z-([0-9]{6})T([0-9]{4})Z\/$/', $line, $v))
+			{
+				$actions[] = $v[1];
+				$textStart = $i + 1;
+				continue;
+			}
+			if(preg_match('/^\/[0-9A-Z]{5}\.[0-9N]\./', $line)) { $textStart = $i + 1; continue; }   //H-VTEC (floods)
+			if($headline === "" && strpos($line, "...") === 0)
+			{
+				//a headline can wrap onto more lines: "...WIND ADVISORY IN EFFECT FROM 9 PM ... AKST" / "FRIDAY..."
+				$hlText = $line;
+				for($k = $i + 1; !preg_match('/\.\.\.$/', $hlText) && $k < count($lines) && $k < $i + 4 && trim($lines[$k]) != ""; $k++) $hlText .= " " . trim($lines[$k]);
+			}
+			else $hlText = "";
+			if($headline === "" && preg_match('/^\.\.\.(.+?)\.\.\.$/', $hlText, $hl))
+				$headline = ucwords(strtolower(preg_replace('/\s+(REMAINS IN EFFECT|NOW IN EFFECT|IN EFFECT|IS CANCELLED|CANCELLED|WILL EXPIRE|EXPIRES|HAS EXPIRED|ISSUED)\b.*$/i', '', $hl[1])));
+			//the section's own issue time line: its text starts after it
+			if($hasUgc && $textStart > 0 && preg_match('/^[0-9]{3,4} (AM|PM) /i', $line) && $i < $textStart + 12) $textStart = $i + 1;
+			if($expire === null && stripos($line, "* Until") === 0 &&
+				preg_match("/^(?<time>[0-9]* [A-Z]*)(\s+[A-Z]*\s+)(?<date>.*)$/i", $issueTime, $p))
+			{
+				$p['time'] = substr_replace($p['time'], ":", -5, 0);
+				$base = strtotime($p['date'] . " " . $p['time']);
+				$parsed = strtotime(substr_replace(substr(str_replace("* Until ", "", $line), 0, -1), ":", -9, 0), $base ?: time());
+				if($parsed !== false) $expire = $parsed;
+			}
+			if(stripos($line, "LAT...LON") === 0)
+			{
+				$next = trim(str_replace("LAT...LON", "", $line));
+				while(preg_match("/^[0-9]{4} [0-9]{4,5}/", $next))
+				{
+					$c = preg_split("/\s+/", $next);
+					for($j = 0; $j + 1 < count($c); $j += 2) { if(!is_numeric($c[$j]) || !is_numeric($c[$j + 1])) break; $lat[] = $c[$j] / 100; $lon[] = -($c[$j + 1] / 100); }
+					if(!isset($lines[$i + 1])) break;
+					$next = trim($lines[++$i]);
+				}
+			}
+		}
+		if(!$hasUgc && count($segs) > 1 && count($out) == 0 && count($actions) == 0) continue;   //preamble
+		if($expire === null && $ugcExpire !== null)
+		{
+			$t = new DateTime("@" . $fileTime);
+			$day = intval(substr($ugcExpire, 0, 2));
+			$month = intval($t->format('n')) + ($day < intval($t->format('j')) ? 1 : 0);
+			$t->setDate(intval($t->format('Y')), $month, $day);
+			$t->setTime(intval(substr($ugcExpire, 2, 2)), intval(substr($ugcExpire, 4, 2)));
+			$expire = $t->getTimestamp();
+		}
+		$cancelled = count($actions) > 0 && count(array_diff($actions, ["CAN", "EXP", "UPG"])) == 0;
+		if($textEnd < $textStart) $textEnd = count($lines) - 1;
+		$out[] = ["zones" => $zones, "expire" => $expire, "actions" => $actions, "cancelled" => $cancelled, "headline" => $headline,
+			"lat" => $lat, "lon" => $lon, "text" => array_slice($lines, $textStart, $textEnd - $textStart + 1), "all" => $lines];
+	}
+	return $out;
+}
+
 ?>
