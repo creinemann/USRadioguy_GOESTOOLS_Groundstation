@@ -955,7 +955,12 @@ function renderReceivers()
 		return '<section><div class="rx-top"><div><h2 class="h2">' + esc(r.sat) + '</h2><p class="caption" style="margin:0" id="rxState_' + r.id + '">' + esc(r.where) + '</p></div>' + rxGaugeHTML(r.id) + '</div>' +
 			'<div class="big-readings"><div><span>Viterbi per packet</span><b id="rxVit_' + r.id + '">–</b></div><div><span>Packets a second</span><b id="rxPps_' + r.id + '">–</b></div><div><span>Packets good</span><b id="rxOk_' + r.id + '">–</b></div></div>' +
 			'<p class="muted" style="margin:0 0 4px;font-size:13px">Viterbi, last hour</p><svg class="spark" id="rxSpark_' + r.id + '" viewBox="0 0 100 40" preserveAspectRatio="none"><path class="a"/><path class="l"/></svg>' +
-			'<dl class="facts" id="rxPi_' + r.id + '"></dl></section>';
+			'<dl class="facts" id="rxPi_' + r.id + '"></dl>' +
+			'<div class="rx-sig"><p class="muted" style="margin:14px 0 6px;font-size:13px">Spectrum and waterfall <span id="rxSigNote_' + r.id + '"></span></p>' +
+				'<div class="rx-sig-row"><div class="rx-sig-main"><canvas id="rxSpec_' + r.id + '" width="720" height="150"></canvas><canvas id="rxFall_' + r.id + '" width="720" height="140"></canvas>' +
+				'<div class="rx-sig-axis muted" id="rxAxis_' + r.id + '"></div></div>' +
+				'<div class="rx-sig-const"><canvas id="rxConst_' + r.id + '" width="160" height="160"></canvas><span class="muted">Constellation</span></div></div></div>' +
+			'</section>';
 	}).join('') + '</div>' +
 	'<p style="margin-top:30px"><a href="../Ground-Station">Open the full ground station display</a></p>';
 
@@ -974,6 +979,26 @@ function renderReceivers()
 				rxGaugeSet(r.id, d.packets > 0 && d.viterbiAvg != null ? Math.max(0, Math.min(100, (1100 - d.viterbiAvg) / 10)) : 0, st.cls);
 			}).catch(function () {});
 		});
+	});
+	// live spectrum, waterfall and constellation (test, Dec 2026): ../signal.php streams them
+	// (Server-Sent Events) from goesrecv's sample publishers on each Pi; the Pis send nothing
+	// unless this page is open
+	var sigScale = {};
+	RECEIVERS.forEach(function (r)
+	{
+		if (!window.EventSource) return;
+		var es = new EventSource('../signal.php?stream=1&st=' + enc(r.id)), info = {}, avg = null;
+		var note = function (t) { var n = document.getElementById('rxSigNote_' + r.id); if (n) n.textContent = t; };
+		es.addEventListener('info', function (e) { info = JSON.parse(e.data); note(info.errors && info.errors.length ? '(' + info.errors.join('; ') + ')' : ''); });
+		es.addEventListener('line', function (e)
+		{
+			var line = JSON.parse(e.data);
+			avg = avg && avg.length == line.length ? avg.map(function (v, i) { return v * .6 + line[i] * .4; }) : line;
+			rxSigDraw(r.id, { spectrum: avg, lines: [line], center: info.center, rate: info.rate }, sigScale);
+		});
+		es.addEventListener('const', function (e) { rxSigDraw(r.id, { const: JSON.parse(e.data) }, sigScale); });
+		es.onerror = function () { if (es.readyState == 2) note('(not available)'); };
+		pageCleanup.push(function () { es.close(); });
 	});
 	every(30000, function ()
 	{
@@ -995,6 +1020,45 @@ function renderReceivers()
 			}).catch(function () {});
 		});
 	});
+}
+function rxSigPal(v)
+{
+	var st = [[8, 10, 40], [30, 70, 200], [250, 235, 110], [255, 160, 0], [205, 25, 20]], p = Math.max(0, Math.min(.999, v)) * (st.length - 1), i = Math.floor(p), f = p - i;
+	return 'rgb(' + [0, 1, 2].map(function (k) { return Math.round(st[i][k] + (st[i + 1][k] - st[i][k]) * f); }).join(',') + ')';
+}
+function rxSigDraw(id, d, scale)
+{
+	var sc = document.getElementById('rxSpec_' + id), fc = document.getElementById('rxFall_' + id), cc = document.getElementById('rxConst_' + id), note = document.getElementById('rxSigNote_' + id);
+	if (!sc) return;
+	if (d.errors) note.textContent = d.errors.length && !d.spectrum ? '(' + d.errors[0] + ')' : '';
+	if (d.spectrum && d.spectrum.length)
+	{
+		var v = d.spectrum, sorted = v.slice().sort(function (a, b) { return a - b; });
+		var lo = sorted[Math.floor(v.length * .05)] - 2, hi = sorted[v.length - 1] + 2, s = scale[id];
+		s = scale[id] = s ? { lo: s.lo * .8 + lo * .2, hi: s.hi * .8 + hi * .2 } : { lo: lo, hi: hi };
+		var x = sc.getContext('2d'), W = sc.width, H = sc.height;
+		x.fillStyle = '#05070f'; x.fillRect(0, 0, W, H);
+		x.strokeStyle = 'rgba(255,255,255,.07)'; x.fillStyle = 'rgba(255,255,255,.35)'; x.font = '10px sans-serif';
+		for (var g = 0; g <= 4; g++) { var yy = Math.round(g * H / 4) + .5; x.beginPath(); x.moveTo(0, yy); x.lineTo(W, yy); x.stroke(); x.fillText((s.hi - g * (s.hi - s.lo) / 4).toFixed(0) + ' dB', 4, Math.min(H - 3, yy + 11)); }
+		x.strokeStyle = '#4fd8ff'; x.lineWidth = 1.2; x.beginPath();
+		v.forEach(function (p, i) { var X = i / (v.length - 1) * W, Y = H - (p - s.lo) / (s.hi - s.lo) * H; i ? x.lineTo(X, Y) : x.moveTo(X, Y); });
+		x.stroke();
+		var f = fc.getContext('2d'), rows = d.lines && d.lines.length ? d.lines : [v];
+		rows.forEach(function (row)                                    // oldest first, each scrolls the waterfall down 1 px
+		{
+			f.drawImage(fc, 0, 1);
+			var step = Math.max(1, Math.floor(row.length / fc.width)), w = fc.width / (row.length / step);
+			for (var i = 0, px = 0; i < row.length; i += step, px++) { f.fillStyle = rxSigPal((row[i] - s.lo) / (s.hi - s.lo)); f.fillRect(px * w, 0, w + 1, 1); }
+		});
+		var ax = document.getElementById('rxAxis_' + id);
+		if (ax) ax.innerHTML = d.rate && d.center ? '<span>' + (d.center - d.rate / 2e6).toFixed(3) + ' MHz</span><span>' + d.center.toFixed(1) + ' MHz</span><span>' + (d.center + d.rate / 2e6).toFixed(3) + ' MHz</span>'
+			: '<span>low</span><span>' + (d.center ? d.center.toFixed(1) + ' MHz' : 'centre') + '</span><span>high</span>';
+	}
+	if (!d.const) return;
+	var c = cc.getContext('2d'), C = cc.width;
+	c.fillStyle = '#05070f'; c.fillRect(0, 0, C, C);
+	c.strokeStyle = 'rgba(255,255,255,.12)'; c.beginPath(); c.moveTo(C / 2, 0); c.lineTo(C / 2, C); c.moveTo(0, C / 2); c.lineTo(C, C / 2); c.stroke();
+	{ c.fillStyle = '#3cff5a'; d.const.forEach(function (p) { c.fillRect(C / 2 + p[0] / 128 * C / 2 - 1, C / 2 - p[1] / 128 * C / 2 - 1, 2, 2); }); }
 }
 function uptime(s) { if (!s) return '–'; var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600); return (d ? d + (d == 1 ? ' day ' : ' days ') : '') + h + (h == 1 ? ' hour' : ' hours'); }
 
