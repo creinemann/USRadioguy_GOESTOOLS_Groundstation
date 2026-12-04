@@ -588,3 +588,12 @@ body { overflow-x: clip; }
 /* map lines laid over GOES products saved without a map (Dec 2026) */
 .plate .disk img.maplines { opacity: 1; z-index: 2; pointer-events: none; transition: none; }
 .plate .disk img.maplines[hidden] { display: none; }   /* the site-wide img rule would otherwise keep it showing */
+/* live spectrum on the Receivers page (test, Dec 2026) */
+.rx-sig-row { display: flex; gap: 12px; align-items: flex-start; }
+.rx-sig-main { flex: 1; min-width: 0; border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden; background: #05070f; }
+.rx-sig-main canvas { display: block; width: 100%; }
+.rx-sig-main canvas + canvas { image-rendering: pixelated; }
+.rx-sig-axis { display: flex; justify-content: space-between; padding: 4px 8px; font-size: 11px; }
+.rx-sig-const { flex: none; width: 140px; text-align: center; font-size: 11px; }
+.rx-sig-const canvas { width: 140px; height: 140px; border-radius: 8px; display: block; margin-bottom: 4px; border: 1px solid var(--line-strong); }
+@media (max-width: 600px) { .rx-sig-row { flex-direction: column; } }
