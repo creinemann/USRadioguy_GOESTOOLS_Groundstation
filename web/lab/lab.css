@@ -597,3 +597,4 @@ body { overflow-x: clip; }
 .rx-sig-const { flex: none; width: 140px; text-align: center; font-size: 11px; }
 .rx-sig-const canvas { width: 140px; height: 140px; border-radius: 8px; display: block; margin-bottom: 4px; border: 1px solid var(--line-strong); }
 @media (max-width: 600px) { .rx-sig-row { flex-direction: column; } }
+.wx-alert-src.wx-alert-disclaim { margin-top: 6px; color: #F2C7C9; font-weight: 600; }

@@ -774,7 +774,8 @@ function wxAlerts()
 				return '<details class="wx-alert"' + (items.length == 1 ? ' open' : '') + '><summary><b>' + esc(it.title) + '</b>' + (it.sub ? '<span>' + esc(it.sub) + '</span>' : '') + '</summary>' +
 					it.paras.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') + (it.link ? '<p><a href="' + esc(it.link) + '" target="_blank" rel="noopener">USGS details</a></p>' : '') + '</details>';
 			}).join('') +
-			'<p class="wx-alert-src">Warnings from National Weather Service bulletins received by satellite over EMWIN for this location, plus NOAA’s strongest space weather alerts and watches, also received over EMWIN. Earthquakes from the USGS feed.</p></div>';
+			'<p class="wx-alert-src">Warnings from National Weather Service bulletins received by satellite over EMWIN for this location, plus NOAA’s strongest space weather alerts and watches, also received over EMWIN. Earthquakes from the USGS feed.</p>' +
+			'<p class="wx-alert-src wx-alert-disclaim">Received by an amateur satellite station and may be late, incomplete or missing. Not a substitute for NOAA Weather Radio, phone emergency alerts or <a href="https://www.weather.gov/" target="_blank" rel="noopener">weather.gov</a>.</p></div>';
 		var btn = box.querySelector('.wx-alert-btn'), drop = box.querySelector('.wx-alert-drop');
 		function show(on) { drop.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); }
 		btn.addEventListener('click', function (e) { e.stopPropagation(); show(drop.hidden); });
