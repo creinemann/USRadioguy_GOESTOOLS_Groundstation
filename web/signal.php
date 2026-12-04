@@ -36,7 +36,7 @@ header('Cache-Control: no-store');
 
 $SPEC_PORT = 5005;
 $CONST_PORT = 5002;
-$N = 1024;          // FFT size
+$N = 512;           // FFT size (spectrum points; 512 keeps the work light on a Pi)
 $LINES = 4;         // waterfall lines per request
 $PER = 8;           // FFTs averaged per line
 $FRAMES = $LINES * $PER;
