@@ -1765,7 +1765,7 @@ else die();
 //VTEC actions (NEW/CON/EXT/CAN/EXP...), headline, map outline and the text to show.
 function warningSegments($weatherData, $messageStart, $issueTime, $fileTime)
 {
-	$segs = []; $cur = [];
+	$segs = []; $cur = []; $hasUgcList = [];
 	for($i = $messageStart; $i < count($weatherData); $i++)
 	{
 		if(trim($weatherData[$i]) == "$$") { if(count($cur)) $segs[] = $cur; $cur = []; continue; }
@@ -1841,7 +1841,7 @@ function warningSegments($weatherData, $messageStart, $issueTime, $fileTime)
 				}
 			}
 		}
-		if(!$hasUgc && count($segs) > 1 && count($out) == 0 && count($actions) == 0) continue;   //preamble
+		$hasUgcList[] = $hasUgc;
 		if($expire === null && $ugcExpire !== null)
 		{
 			$t = new DateTime("@" . $fileTime);
@@ -1856,6 +1856,9 @@ function warningSegments($weatherData, $messageStart, $issueTime, $fileTime)
 		$out[] = ["zones" => $zones, "expire" => $expire, "actions" => $actions, "cancelled" => $cancelled, "headline" => $headline,
 			"lat" => $lat, "lon" => $lon, "text" => array_slice($lines, $textStart, $textEnd - $textStart + 1), "all" => $lines];
 	}
+	//when the bulletin has sections with zones, anything without zones is not a section of its own:
+	//the preamble before the first "$$" or the issue time / forecaster initials after the last one
+	if(in_array(true, $hasUgcList, true)) $out = array_values(array_filter($out, function($k) use ($hasUgcList) { return $hasUgcList[$k]; }, ARRAY_FILTER_USE_KEY));
 	return $out;
 }
 
