@@ -926,11 +926,11 @@ function swSummary()
 }
 
 // ------------------------------------------------------------------ SKIPPED COLOUR IMAGES (Dec 2026)
-// goesproc notes each colour image (false colour, GeoColor, GeoFusion) it could not make
+// goesproc notes each color image (false color, GeoColor, GeoFusion) it could not make
 // because band 2 and band 13 of a scan didn't pair up: one never arrived, or NOAA's
 // rebroadcast stamped them with different times. ../skips.php collects those notes.
 var SKIP_SAT = { goes19: 'GOES-19', goes18: 'GOES-18', goes16: 'GOES-16', goes17: 'GOES-17', himawari9: 'Himawari-9', himawari8: 'Himawari-8' };
-var SKIP_PROD = { USRG_GeoColor: 'GeoColor', USRG_GeoFusion: 'GeoFusion', fc: 'false colour', CUSTOMLUT_NIGHT: 'night colour', USRG_ActiveFires: 'fires' };
+var SKIP_PROD = { USRG_GeoColor: 'GeoColor', USRG_GeoFusion: 'GeoFusion', fc: 'false color', CUSTOMLUT_NIGHT: 'night color', USRG_ActiveFires: 'fires' };
 function skipBand(c) { c = String(c || '').toUpperCase(); if (c == 'VS') return 'Band 2'; if (c == 'IR') return 'Band 13'; var m = /^C(?:H)?0*(\d+)$/.exec(c); return m ? 'Band ' + m[1] : c; }
 function skipTime(t) { return t ? t.slice(11, 19) + ' UTC' : ''; }
 function skipText(e)
@@ -957,14 +957,14 @@ function skipAlerts()
 		if (box.dataset.sig == sig) return;
 		box.dataset.sig = sig;
 		if (!list.length) { box.innerHTML = ''; return; }
-		box.innerHTML = '<button type="button" class="wx-alert-btn" aria-expanded="false" title="Colour images goesproc could not make in the last 6 hours">' +
-			'<span aria-hidden="true">⚠</span> ' + list.length + (list.length == 1 ? ' colour image skipped' : ' colour images skipped') + ' <span aria-hidden="true">▾</span></button>' +
+		box.innerHTML = '<button type="button" class="wx-alert-btn" aria-expanded="false" title="Color images goesproc could not make in the last 6 hours">' +
+			'<span aria-hidden="true">⚠</span> ' + list.length + (list.length == 1 ? ' color image skipped' : ' color images skipped') + ' <span aria-hidden="true">▾</span></button>' +
 			'<div class="wx-alert-drop" hidden>' + list.map(function (e)
 			{
 				var t = skipText(e);
 				return '<details class="wx-alert"' + (list.length == 1 ? ' open' : '') + '><summary><b>' + esc(t.title) + '</b><span>' + esc(t.day) + '</span></summary><p>' + esc(t.why) + '</p></details>';
 			}).join('') +
-			'<p class="wx-alert-src">goesproc pairs band 2 and band 13 of each scan to make the colour images. Last 7 days: <a href="#/receivers">Receivers page</a>.</p></div>';
+			'<p class="wx-alert-src">goesproc pairs band 2 and band 13 of each scan to make the color images. Last 7 days: <a href="#/receivers">Receivers page</a>.</p></div>';
 		var btn = box.querySelector('.wx-alert-btn'), drop = box.querySelector('.wx-alert-drop');
 		btn.addEventListener('click', function (ev) { ev.stopPropagation(); drop.hidden = !drop.hidden; btn.setAttribute('aria-expanded', !drop.hidden); });
 		drop.addEventListener('click', function (ev) { ev.stopPropagation(); });
@@ -979,7 +979,7 @@ function skipList()
 	getJSON('../skips.php?days=7').then(function (d)
 	{
 		var list = (d && d.skips) || [];
-		box.innerHTML = '<h2 class="h3" style="margin-top:0">Colour images skipped, last 7 days</h2>' +
+		box.innerHTML = '<h2 class="h3" style="margin-top:0">Color images skipped, last 7 days</h2>' +
 			(list.length ? '<ul class="skip-items">' + list.map(function (e) { var t = skipText(e); return '<li><b>' + esc(t.day) + '</b> ' + esc(t.title) + '. <span class="muted">' + esc(t.why) + '</span></li>'; }).join('') + '</ul>'
 				: '<p class="muted" style="margin:0">None. Every band 2 / band 13 pair matched up.</p>');
 	}).catch(function () { box.innerHTML = ''; });

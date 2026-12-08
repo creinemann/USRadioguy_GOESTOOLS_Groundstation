@@ -1,11 +1,11 @@
 <?php
 /*
- * skips.php - colour images goesproc could not make (Dec 2026)
+ * skips.php - color images goesproc could not make (Dec 2026)
  *
- * goesproc pairs band 2 and band 13 of one scan to make false colour, GeoColor and
+ * goesproc pairs band 2 and band 13 of one scan to make false color, GeoColor and
  * GeoFusion. When a band had to be dropped - its partner never arrived, or arrived
  * stamped with another time (NOAA's rebroadcast sometimes stamps one band minutes
- * off) - goesproc notes it in <imagery folder>/<satellite>/colour-skips.json.
+ * off) - goesproc notes it in <imagery folder>/<satellite>/color-skips.json.
  * This returns those notes for the Earth Lab, newest first:
  *   ?days=N   (default 7, at most 7)
  * The imagery folders are the [paths] in config/config.ini.
@@ -23,7 +23,7 @@ foreach (($ini['paths'] ?? []) as $p) {
 $seen = []; $out = []; $since = time() - $days * 86400;
 foreach ($roots as $root) {
 	foreach (['goes19', 'goes18', 'goes16', 'goes17', 'himawari9', 'himawari8', ''] as $sat) {
-		$f = $root . ($sat !== '' ? '/' . $sat : '') . '/colour-skips.json';
+		$f = $root . ($sat !== '' ? '/' . $sat : '') . '/color-skips.json';
 		if (!is_file($f)) continue;
 		$real = realpath($f) ?: $f;
 		if (isset($seen[$real])) continue;
