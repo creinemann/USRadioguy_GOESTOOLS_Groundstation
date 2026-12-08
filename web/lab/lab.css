@@ -598,3 +598,15 @@ body { overflow-x: clip; }
 .rx-sig-const canvas { width: 140px; height: 140px; border-radius: 8px; display: block; margin-bottom: 4px; border: 1px solid var(--line-strong); }
 @media (max-width: 600px) { .rx-sig-row { flex-direction: column; } }
 .wx-alert-src.wx-alert-disclaim { margin-top: 6px; color: #F2C7C9; font-weight: 600; }
+
+/* skipped colour images: amber, beside the warnings (Dec 2026) */
+.skip-alerts .wx-alert-btn { background: #A86200; animation: none; }
+.skip-alerts .wx-alert-btn:hover { background: #BF7200; }
+.skip-alerts .wx-alert-drop { background: #2A1D06; border-color: #F0A020; color: #FBEFD9; }
+.skip-alerts .wx-alert summary b { color: #FFC266; }
+.skip-alerts .wx-alert summary b::before { color: #F0A020; }
+.skip-alerts .wx-alert { border-bottom-color: rgba(240, 160, 32, 0.35); }
+.skip-alerts .wx-alert-src { color: #E0C08A; }
+.skip-alerts .wx-alert-src a, .skip-alerts .wx-alert a { color: #FFD08A; }
+.skip-items { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+.skip-items li { margin-bottom: 6px; }

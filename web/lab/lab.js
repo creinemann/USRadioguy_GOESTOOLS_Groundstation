@@ -166,7 +166,7 @@ function renderOverview()
 			'<p class="lede" id="heroLede"></p>' +
 			'<div class="sat-row"><div class="seg" role="group" aria-label="Satellite">' +
 				Object.keys(SATS).map(function (k) { return '<button type="button" data-sat="' + esc(k) + '">' + esc(SATS[k].tab || SATS[k].name) + '</button>'; }).join('') + '</div>' +
-				'<div class="wx-alerts compact" id="wxAlerts"></div></div>' +
+				'<div class="wx-alerts compact" id="wxAlerts"></div><div class="wx-alerts compact skip-alerts" id="skipAlerts"></div></div>' +
 			'<div class="chips" role="group" aria-label="Product" id="heroChips"></div>' +
 			'<div class="timeline" id="heroTimeline"></div>' +
 			'<div class="hero-actions" id="heroActions"></div>' +
@@ -192,6 +192,7 @@ function renderOverview()
 	nowWeather(); nowRadar(); nowSun();
 	every(10000, nowReceivers);
 	every(120000, wxAlerts);
+	every(300000, skipAlerts);
 }
 
 var heroStage = null;
@@ -924,6 +925,66 @@ function swSummary()
 	}).catch(function () { box.innerHTML = '<h2 class="h3" style="margin-top:0">Solar activity summary</h2><p class="muted">NOAA’s summary could not be loaded (it comes over the internet).</p>'; });
 }
 
+// ------------------------------------------------------------------ SKIPPED COLOUR IMAGES (Dec 2026)
+// goesproc notes each colour image (false colour, GeoColor, GeoFusion) it could not make
+// because band 2 and band 13 of a scan didn't pair up: one never arrived, or NOAA's
+// rebroadcast stamped them with different times. ../skips.php collects those notes.
+var SKIP_SAT = { goes19: 'GOES-19', goes18: 'GOES-18', goes16: 'GOES-16', goes17: 'GOES-17', himawari9: 'Himawari-9', himawari8: 'Himawari-8' };
+var SKIP_PROD = { USRG_GeoColor: 'GeoColor', USRG_GeoFusion: 'GeoFusion', fc: 'false colour', CUSTOMLUT_NIGHT: 'night colour', USRG_ActiveFires: 'fires' };
+function skipBand(c) { c = String(c || '').toUpperCase(); if (c == 'VS') return 'Band 2'; if (c == 'IR') return 'Band 13'; var m = /^C(?:H)?0*(\d+)$/.exec(c); return m ? 'Band ' + m[1] : c; }
+function skipTime(t) { return t ? t.slice(11, 19) + ' UTC' : ''; }
+function skipText(e)
+{
+	var sat = SKIP_SAT[e.satellite] || String(e.satellite || '').toUpperCase(), reg = e.region == 'FD' ? 'full disk' : String(e.region || '').toLowerCase();
+	var prods = (e.products || []).map(function (p) { return SKIP_PROD[p] || p.replace(/^USRG_/, ''); }).join(', ');
+	var d = Math.abs(e.diff_seconds || 0), gap = d >= 90 ? Math.round(d / 60) + ' minutes' : d + ' seconds';
+	return {
+		title: prods + ' not made, ' + sat + ' ' + reg,
+		why: e.kind == 'missing'
+			? skipBand(e.a) + ' for ' + skipTime(e.a_time) + ' arrived, but its matching band never did (reception gap).'
+			: skipBand(e.a) + ' was stamped ' + skipTime(e.a_time) + ' but ' + skipBand(e.b) + ' ' + skipTime(e.b_time) + ', ' + gap + ' apart, so they could not be paired (a NOAA timestamp mismatch).',
+		day: String(e.a_time || '').slice(0, 10)
+	};
+}
+// amber notice beside the satellite buttons: skips in the last 6 hours
+function skipAlerts()
+{
+	var box = document.getElementById('skipAlerts');
+	if (!box) return;
+	getJSON('../skips.php?days=0.25').then(function (d)
+	{
+		var list = (d && d.skips) || [], sig = JSON.stringify(list);
+		if (box.dataset.sig == sig) return;
+		box.dataset.sig = sig;
+		if (!list.length) { box.innerHTML = ''; return; }
+		box.innerHTML = '<button type="button" class="wx-alert-btn" aria-expanded="false" title="Colour images goesproc could not make in the last 6 hours">' +
+			'<span aria-hidden="true">⚠</span> ' + list.length + (list.length == 1 ? ' colour image skipped' : ' colour images skipped') + ' <span aria-hidden="true">▾</span></button>' +
+			'<div class="wx-alert-drop" hidden>' + list.map(function (e)
+			{
+				var t = skipText(e);
+				return '<details class="wx-alert"' + (list.length == 1 ? ' open' : '') + '><summary><b>' + esc(t.title) + '</b><span>' + esc(t.day) + '</span></summary><p>' + esc(t.why) + '</p></details>';
+			}).join('') +
+			'<p class="wx-alert-src">goesproc pairs band 2 and band 13 of each scan to make the colour images. Last 7 days: <a href="#/receivers">Receivers page</a>.</p></div>';
+		var btn = box.querySelector('.wx-alert-btn'), drop = box.querySelector('.wx-alert-drop');
+		btn.addEventListener('click', function (ev) { ev.stopPropagation(); drop.hidden = !drop.hidden; btn.setAttribute('aria-expanded', !drop.hidden); });
+		drop.addEventListener('click', function (ev) { ev.stopPropagation(); });
+		if (!window._skipClose) { window._skipClose = true; document.addEventListener('click', function () { var b = document.querySelector('#skipAlerts .wx-alert-drop'); if (b && !b.hidden) b.previousElementSibling.click(); }); }
+	}).catch(function () {});
+}
+// list on the Receivers page: last 7 days
+function skipList()
+{
+	var box = document.getElementById('skipList');
+	if (!box) return;
+	getJSON('../skips.php?days=7').then(function (d)
+	{
+		var list = (d && d.skips) || [];
+		box.innerHTML = '<h2 class="h3" style="margin-top:0">Colour images skipped, last 7 days</h2>' +
+			(list.length ? '<ul class="skip-items">' + list.map(function (e) { var t = skipText(e); return '<li><b>' + esc(t.day) + '</b> ' + esc(t.title) + '. <span class="muted">' + esc(t.why) + '</span></li>'; }).join('') + '</ul>'
+				: '<p class="muted" style="margin:0">None. Every band 2 / band 13 pair matched up.</p>');
+	}).catch(function () { box.innerHTML = ''; });
+}
+
 // ------------------------------------------------------------------ RECEIVERS
 // small signal-quality gauge for each receiver (same scale as Dish alignment); taps open Dish alignment
 function rxGaugeArc()
@@ -963,6 +1024,7 @@ function renderReceivers()
 				'<div class="rx-sig-const"><canvas id="rxConst_' + r.id + '" width="160" height="160"></canvas><span class="muted">Constellation</span></div></div></div>' +
 			'</section>';
 	}).join('') + '</div>' +
+	'<section class="bul-panel skip-list" id="skipList" style="margin-top:24px"></section>' +
 	'<p style="margin-top:30px"><a href="../Ground-Station">Open the full ground station display</a></p>';
 
 	every(5000, function ()
@@ -1001,6 +1063,7 @@ function renderReceivers()
 		es.onerror = function () { if (es.readyState == 2) note('(not available)'); };
 		pageCleanup.push(function () { es.close(); });
 	});
+	every(300000, skipList);
 	every(30000, function ()
 	{
 		RECEIVERS.forEach(function (r)
