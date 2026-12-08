@@ -136,7 +136,17 @@ fi
 ask RADAR      "EMWIN radar region (code from the list above)" "${PREV_RADAR:-$__rdef}"
 RADAR="$(echo "$RADAR" | tr '[:lower:]' '[:upper:]')"; RADAR="${RADAR#RAD}"
 case " $RADAR_CODES " in *" $RADAR "*) ;; *) warn "Unknown radar region '$RADAR' - using $__rdef"; RADAR=$__rdef;; esac
+# a remembered answer that isn't a full path (e.g. a radar code typed one question late) is not offered again
+[[ "${PREV_DATA:-}" =~ ^/[^[:space:]]*$ ]] || PREV_DATA=""
 ask DATA       "Folder for received imagery" "$DATA_DEFAULT"
+# the folder goes into the systemd services, which need a full path starting with / and no spaces
+while [[ ! "$DATA" =~ ^/[^[:space:]]*$ ]]; do
+	warn "'$DATA' is not a full folder path (it must start with / and have no spaces)"
+	if [ "$NONINTERACTIVE" = 1 ]; then DATA="$DATA_DEFAULT"; break; fi
+	read -r -p "    Folder for received imagery [$DATA_DEFAULT]: " __d || true
+	DATA="${__d:-$DATA_DEFAULT}"
+done
+DATA="${DATA%/}"; [ -n "$DATA" ] || DATA="$DATA_DEFAULT"
 ask KEEP_DAYS  "Days of imagery to keep" "3"
 ask LOOPS      "Make 24-hour video loops? yes/no" "$([ $PI3 = 1 ] && echo no || echo yes)"
 ask SHARE      "Share the imagery folder on your network, for a Windows PC website? yes/no" "no"
