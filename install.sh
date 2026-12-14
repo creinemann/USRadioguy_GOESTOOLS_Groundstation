@@ -168,6 +168,13 @@ if [ -z "${FIRES:-}" ] && [ "$NONINTERACTIVE" != 1 ]; then
 fi
 ask FIRES      "Turn on active fires from the internet? yes/no" "no"
 case "$FIRES" in y|Y|yes|YES|Yes) FIRES=yes;; *) FIRES=no;; esac
+if [ -z "${COMPOSITES:-}" ] && [ "$NONINTERACTIVE" != 1 ]; then
+	echo "    Composite maps: every 10 minutes goescomposite stitches your satellite and the one it"
+	echo "    relays into one flat map (GOES-18 + Himawari-9, or GOES-19 + GOES-18): GeoColor,"
+	echo "    Channel 13 enhanced IR and water vapor. Uses about 300 MB a day of disk space."
+fi
+ask COMPOSITES "Make composite maps? yes/no" "$([ $PI3 = 1 ] && echo no || echo yes)"
+case "$COMPOSITES" in y|Y|yes|YES|Yes) COMPOSITES=yes;; *) COMPOSITES=no;; esac
 if [ -z "${DCS:-}" ] && [ "$NONINTERACTIVE" != 1 ]; then
 	echo "    GOES DCS: reports from river gauges, rain gauges and weather stations relayed through"
 	echo "    GOES. goesproc saves the platforms you choose on the Earth Lab DCS page (by area and by"
@@ -177,7 +184,7 @@ ask DCS        "Turn on GOES DCS platform reports? yes/no" "no"
 case "$DCS" in y|Y|yes|YES|Yes) DCS=yes;; *) DCS=no;; esac
 ask OS_UPDATES "Install Raspberry Pi OS updates now, and security updates automatically from now on? yes/no (recommended: yes)" "yes"
 case "$OS_UPDATES" in n|N|no|NO|No) OS_UPDATES=no;; *) OS_UPDATES=yes;; esac
-for __k in SAT SDR GAIN BIAS_TEE STATION LOCATION LAT LON TZ_NAME NWS_STATE NWS_ZONE NWS_ORIG RADAR DATA KEEP_DAYS LOOPS SHARE SOLAR SPACE_NET FIRES DCS OS_UPDATES; do
+for __k in SAT SDR GAIN BIAS_TEE STATION LOCATION LAT LON TZ_NAME NWS_STATE NWS_ZONE NWS_ORIG RADAR DATA KEEP_DAYS LOOPS SHARE SOLAR SPACE_NET FIRES COMPOSITES DCS OS_UPDATES; do
 	printf '%s=%s\n' "$__k" "${!__k}"
 done | sudo tee "$ANSWERS" >/dev/null
 
@@ -307,6 +314,25 @@ if sudo grep -q "USRG_GeoColor" /etc/goestools/goesproc-goesr.conf && ! sudo gre
 	fi
 	rm -f "$__tmp"
 fi
+# Composite maps (Dec 2026): a GOES-19 station keeps the GOES-18 Channel 13 that GOES-19
+# relays. Add that handler to a kept config.
+if [ "$COMPOSITES" = yes ] && [ "$SAT" = goes19 ] && ! sudo grep -q 'origin = "goes18"' /etc/goestools/goesproc-goesr.conf; then
+	sudo cp -p /etc/goestools/goesproc-goesr.conf /etc/goestools/goesproc-goesr.conf.before-composites
+	printf '\n# GOES-18 images relayed by GOES-19 (added by install.sh for composite maps)\n[[handler]]\ntype = "image"\norigin = "goes18"\nregions = [ "fd" ]\ndirectory = "./goes18/{region:short|lower}/{channel:short|lower}/{time:%%Y-%%m-%%d}"\nfilename = "goes18_{region:short}_{channel:short}_{time:%%Y%%m%%dT%%H%%M%%SZ}"\nformat = "jpg"\njson = false\n' \
+		| sudo tee -a /etc/goestools/goesproc-goesr.conf >/dev/null
+	ok "goesproc now keeps the GOES-18 images GOES-19 relays (backup: goesproc-goesr.conf.before-composites)"
+fi
+if [ "$COMPOSITES" = yes ]; then
+	__rec="/usr/local/share/goestools/composite/goescomposite-$SAT.conf"
+	if [ -f "$__rec" ]; then
+		__tmp="$(mktemp)"
+		sed -e "s#^root = .*#root = \"$DATA\"#" -e "s#^station = \"\"#station = \"${STATION//[\"&#]/}\"#" "$__rec" > "$__tmp"
+		write_conf "$__tmp" /etc/goestools/goescomposite.conf
+		rm -f "$__tmp"
+	else
+		warn "goescomposite recipe not found ($__rec): rebuild goestools to get it"
+	fi
+fi
 # Himawari-9 Night LUT (Nov 2026): USRG_ActiveFires draws on it. Add it to a kept config.
 if [ "$FIRES" = yes ] && sudo grep -q 'origin = "himawari8"' /etc/goestools/goesproc-goesr.conf \
 	&& ! sudo grep -q 'himawari9/{region:short|lower}/NIGHTLUT/' /etc/goestools/goesproc-goesr.conf; then
@@ -354,7 +380,7 @@ python3 "$REPO/scripts/make-site-config.py" --data "$DATA" --sat "$SAT" \
 	--name "$STATION" --location "$LOCATION" --lat "$LAT" --lon "$LON" --timezone "$TZ_NAME" \
 	--state "$NWS_STATE" --wxzone "$NWS_ZONE" --orig "$NWS_ORIG" --radar "$RADAR" \
 	${SOLAR:+--solar "$SOLAR"} ${SPACE_NET_DIR:+--space-net "$SPACE_NET_DIR"} \
-	$([ "$FIRES" = yes ] && echo --fires) ${DCS_DIR:+--dcs "$DCS_DIR"}
+	$([ "$FIRES" = yes ] && echo --fires) $([ "$COMPOSITES" = yes ] && echo --composites) ${DCS_DIR:+--dcs "$DCS_DIR"}
 if [ -n "$SPACE_NET_DIR" ]; then
 	ok "Space weather from the internet turned on: press the button on the Space Weather page to download"
 fi
@@ -451,7 +477,7 @@ fi
 
 # ------------------------------------------------------------------ services
 say "Services"
-for u in goesrecv.service goesproc.service groundstation-videos.service groundstation-videos.timer groundstation-cleanup.service groundstation-cleanup.timer groundstation-fires.service groundstation-fires.timer groundstation-dcs.service groundstation-dcs.timer; do
+for u in goesrecv.service goesproc.service groundstation-videos.service groundstation-videos.timer groundstation-cleanup.service groundstation-cleanup.timer groundstation-fires.service groundstation-fires.timer groundstation-composite.service groundstation-composite.timer groundstation-dcs.service groundstation-dcs.timer; do
 	sed -e "s#@USER@#$RUN_USER#g" -e "s#@DATA@#$DATA#g" -e "s#@REPO@#$REPO#g" -e "s#@DCS@#${DCS_DIR:-$DATA/$SAT/dcs}#g" "$REPO/systemd/$u" | sudo tee "/etc/systemd/system/$u" >/dev/null
 done
 if [ $HAVE_SYSTEMD = 1 ]; then
@@ -466,6 +492,10 @@ if [ $HAVE_SYSTEMD = 1 ]; then
 		sudo systemctl start --no-block groundstation-fires.service >/dev/null 2>&1 || true
 		ok "active fires: NASA FIRMS download twice a day (06:15 and 18:15), first one now"
 	else sudo systemctl disable --now groundstation-fires.timer >/dev/null 2>&1 || true; fi
+	if [ "$COMPOSITES" = yes ] && [ -f /etc/goestools/goescomposite.conf ]; then
+		sudo systemctl enable --now groundstation-composite.timer >/dev/null
+		ok "composite maps every 10 minutes (Imagery page; by hand: goescomposite --config /etc/goestools/goescomposite.conf --verbose)"
+	else sudo systemctl disable --now groundstation-composite.timer >/dev/null 2>&1 || true; fi
 	if [ "$DCS" = yes ]; then
 		sudo systemctl enable --now groundstation-dcs.timer >/dev/null
 		sudo systemctl start --no-block groundstation-dcs.service >/dev/null 2>&1 || true

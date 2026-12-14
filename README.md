@@ -76,6 +76,10 @@ the software. — Carl*
 - **Active fires from the internet** (optional): NASA FIRMS fire
   detections from the last 24 hours, drawn twice a day on the Night LUT
   full disk of GOES-19, GOES-18 and Himawari-9 (USRG_ActiveFires).
+- **Composite maps** (new): `goescomposite` stitches your satellite and the
+  one it relays into one flat map every 10 minutes: GOES-18 + Himawari-9 on
+  a GOES-18 station, GOES-19 + GOES-18 on a GOES-19 station. GeoColor,
+  enhanced IR and water vapor, with the same colors across the seam.
 - **Dish alignment** page in the Earth Lab: a big live signal-quality gauge
   (5 updates a second, straight from goesrecv), peak hold, rising/falling,
   an optional tone that rises with the signal, and a phone-friendly layout
@@ -317,6 +321,31 @@ bash ~/groundstation/scripts/setup-fires-only.sh
 ```
 It finds your imagery folder, sets up the twice-a-day download, and on a
 GOES-18 station adds the Himawari-9 Night LUT to goesproc.
+
+### Composite maps (optional)
+The installer asks *"Make composite maps?"* (yes by default, except on a
+Pi 3). Every 10 minutes `goescomposite` (part of goestools) stitches the
+newest images from your satellite and the one it relays into one flat
+map, with the seams blended and one set of borders drawn on top:
+
+| Your station | Satellites | Maps |
+|---|---|---|
+| GOES-18 | GOES-18 + Himawari-9 | GeoColor, enhanced IR (Channel 13), water vapor |
+| GOES-19 | GOES-19 + GOES-18 | GeoColor, enhanced IR (Channel 13), water vapor (GOES-19 only) |
+
+The relayed satellite comes in about once an hour, so a new map is made
+each hour. On a GOES-19 station the relay is GOES-18's Channel 13 only:
+the GOES-18 side of the GeoColor map is made from its IR clouds over Blue
+Marble (the installer adds a goesproc handler that keeps the relayed
+GOES-18 images). The enhanced IR and water vapor maps use your own
+satellite's colors on both sides of the seam.
+
+The maps are on the Imagery page (with 24-hour loops if loops are on), in
+`<your imagery folder>/composite/<satellite>/`. They use about 300 MB a
+day of disk space, cleaned up with the rest of your images. The recipe is
+`/etc/goestools/goescomposite.conf` (map area, resolution, which maps).
+To run it by hand:
+`goescomposite --config /etc/goestools/goescomposite.conf --verbose`.
 
 ### GOES DCS: river gauges and weather stations (optional)
 GOES HRIT also carries the **Data Collection System**: tens of thousands

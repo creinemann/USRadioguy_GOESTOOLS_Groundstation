@@ -1,0 +1,10 @@
+[Unit]
+Description=Ground station - composite maps (goescomposite: satellites stitched into one map)
+
+[Service]
+Type=oneshot
+User=@USER@
+ExecStart=/usr/local/bin/goescomposite --config /etc/goestools/goescomposite.conf
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=150%

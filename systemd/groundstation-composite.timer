@@ -1,0 +1,10 @@
+[Unit]
+Description=Ground station - make composite maps every 10 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

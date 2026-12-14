@@ -210,6 +210,8 @@ def main():
                          "the button on the Space Weather page (turns on the Space Weather pages)")
     ap.add_argument("--dcs", default="", metavar="DIR",
                     help="goesproc's DCS folder: turns on the Earth Lab DCS page ([dcs] in station.ini)")
+    ap.add_argument("--composites", action="store_true",
+                    help="list the composite maps made by goescomposite (composite/<sat>/<map>)")
     ap.add_argument("--fires", action="store_true",
                     help="list USRG_ActiveFires (NASA FIRMS fires drawn by scripts/active-fires.py)")
     a = ap.parse_args()
@@ -237,6 +239,11 @@ def main():
             dirs.add(sat + "/fd/USRG_ActiveFires")
         if any(d.startswith("himawari9/") for d in dirs):
             dirs.add("himawari9/fd/USRG_ActiveFires")
+    if a.composites:
+        # goescomposite writes <data>/composite/<sat>/<map>/<date>/ (Dec 2026)
+        for sat in sats:
+            for m in ("geocolor", "ch13_enhanced", "ch09_enhanced"):
+                dirs.add("composite/{}/{}".format(sat, m))
     # NWS/EMWIN/text come from whichever satellite is received (prefer GOES-19)
     nws_sat = "goes19" if "goes19" in sats else sats[0]
 
