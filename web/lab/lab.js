@@ -435,12 +435,13 @@ function renderImagery(cat, sub)
 // goescomposite maps (Dec 2026): the station's satellite and the one it
 // relays, stitched into one flat map. Listed in abi.ini as fdcomp<style><sat>.
 var GEO_STYLES = [['geo', 'GeoColor'], ['ir', 'Enhanced IR'], ['wv', 'Water vapor']];
-var GEO_SATS = { '19': 'GOES-19 + GOES-18', '18': 'GOES-18 + Himawari-9' };
+var GEO_SATS = { 'all': 'Himawari-9 + GOES-18 + GOES-19', '19': 'GOES-19 + GOES-18', '18': 'GOES-18 + Himawari-9' };
+var GEO_ORDER = ['all', '19', '18'];
 function geoMosaics()
 {
 	var d = (config.categories.abi || {}).data || {}, out = {};
 	Object.keys(d).forEach(function (s) {
-		var m = /^fdcomp(geo|ir|wv)(\d\d)$/.exec(s);
+		var m = /^fdcomp(geo|ir|wv)(\d\d|all)$/.exec(s);
 		if (m) (out[m[2]] = out[m[2]] || {})[m[1]] = s;
 	});
 	return out;
@@ -448,7 +449,7 @@ function geoMosaics()
 
 function renderGeoMosaic(sat, style)
 {
-	var all = geoMosaics(), sats = Object.keys(all).sort().reverse();
+	var all = geoMosaics(), sats = Object.keys(all).sort(function (a, b) { return GEO_ORDER.indexOf(a) - GEO_ORDER.indexOf(b); });
 	var head = '<header class="page-head"><h1 class="display">GeoMosaic</h1><p class="lede">Your satellite and the one it relays, stitched into one map about once an hour. ' +
 		'The seams are blended so the satellite with the straighter view wins; on the GeoColor map the night side shows the infrared clouds and city lights.</p>';
 	if (!sats.length)
@@ -458,7 +459,7 @@ function renderGeoMosaic(sat, style)
 		return;
 	}
 	if (!all[sat]) sat = sats[0];
-	var styles = GEO_STYLES.filter(function (g) { return all[sat][g[0]]; });
+	var styles = GEO_STYLES.filter(function (g) { return all[sat][g[0]]; }).map(function (g) { return g[0] == 'geo' && sat == 'all' ? ['geo', 'GeoFusion'] : g; });
 	if (!all[sat][style]) style = styles[0][0];
 	var sub = all[sat][style], it = config.categories.abi.data[sub], cat = 'abi';
 
@@ -472,6 +473,7 @@ function renderGeoMosaic(sat, style)
 		'<div class="viewer-frame geomosaic" id="vFrame"><span class="loading">Loading…</span></div>' +
 		'<div class="timeline" id="vTimeline"></div>' +
 		'<p class="caption" style="margin-top:14px">Made on this station by goescomposite (part of goestools). ' +
+			(sat == 'all' ? 'Made from both receivers: the GOES-19 images are copied over from the GOES-19 Pi, so every map has all three satellites, water vapor included. ' : '') +
 			(sat == '19' ? 'GOES-19 relays only GOES-18’s Channel 13, so the GOES-18 side of the GeoColor map is made from its infrared clouds over NASA Blue Marble, and the water vapor map is GOES-19 alone. ' : '') +
 			'City lights: NASA Black Marble 2016.</p>';
 	main.querySelectorAll('[data-sat]').forEach(function (b) { b.addEventListener('click', function () { location.hash = '#/geomosaic/' + b.dataset.sat + '/' + style; }); });
