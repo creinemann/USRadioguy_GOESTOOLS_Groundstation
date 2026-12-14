@@ -78,8 +78,9 @@ the software. — Carl*
   full disk of GOES-19, GOES-18 and Himawari-9 (USRG_ActiveFires).
 - **Composite maps** (new): `goescomposite` stitches your satellite and the
   one it relays into one flat map every 10 minutes: GOES-18 + Himawari-9 on
-  a GOES-18 station, GOES-19 + GOES-18 on a GOES-19 station. GeoColor,
-  enhanced IR and water vapor, with the same colors across the seam.
+  a GOES-18 station, GOES-19 + GOES-18 on a GOES-19 station. GeoColor (with
+  night clouds and city lights), enhanced IR and water vapor, with the same
+  colors across the seam, and 24-hour loops.
 - **Dish alignment** page in the Earth Lab: a big live signal-quality gauge
   (5 updates a second, straight from goesrecv), peak hold, rising/falling,
   an optional tone that rises with the signal, and a phone-friendly layout
@@ -128,6 +129,10 @@ land colors for late November. The clouds are the same live data.*
 ### USRG_ActiveFires
 ![USRG_ActiveFires: NASA FIRMS active fires from the last 24 hours on the GOES-19 full disk](docs/images/usrg-activefires.jpg)
 *NASA FIRMS fire detections (VIIRS on NOAA-20 and NOAA-21) from the last 24 hours, drawn on the GOES-19 full disk. The brighter spots are the strongest fires.*
+
+### Composite maps
+![Composite maps: GOES-19 + GOES-18 GeoColor, GOES-18 + Himawari-9 GeoColor, enhanced IR and water vapor](docs/images/composite-maps.jpg)
+*Made on the Pi by goescomposite at 12:00 UTC (6 am in Wisconsin). Top: GeoColor from a GOES-19 station (with the GOES-18 that GOES-19 relays) and from a GOES-18 station (with Himawari-9), with IR clouds and city lights on the night side. Bottom: enhanced IR and water vapor from the GOES-18 station, the same colors on both sides of the seam.*
 
 ### Dish alignment
 <img src="docs/images/dish-alignment.jpg" alt="Dish alignment page in the Earth Lab, locked at 94% signal quality on the GOES-19 Pi" width="300">
@@ -334,13 +339,17 @@ map, with the seams blended and one set of borders drawn on top:
 | GOES-19 | GOES-19 + GOES-18 | GeoColor, enhanced IR (Channel 13), water vapor (GOES-19 only) |
 
 The relayed satellite comes in about once an hour, so a new map is made
-each hour. On a GOES-19 station the relay is GOES-18's Channel 13 only:
+each hour. On the GeoColor maps the night side gets the Channel 13 IR
+clouds (GeoColor itself is nearly black at night) and city lights from
+NASA's Black Marble where the sky is clear. On a GOES-19 station the relay is GOES-18's Channel 13 only:
 the GOES-18 side of the GeoColor map is made from its IR clouds over Blue
 Marble (the installer adds a goesproc handler that keeps the relayed
 GOES-18 images). The enhanced IR and water vapor maps use your own
 satellite's colors on both sides of the seam.
 
-The maps are on the Imagery page (with 24-hour loops if loops are on), in
+The maps are on the Imagery page, each with a 24-hour loop if loops are
+on (about 24 frames a day, so the loops play slowly and need about 6 hours
+of maps before they first appear), in
 `<your imagery folder>/composite/<satellite>/`. They use about 300 MB a
 day of disk space, cleaned up with the rest of your images. The recipe is
 `/etc/goestools/goescomposite.conf` (map area, resolution, which maps).
