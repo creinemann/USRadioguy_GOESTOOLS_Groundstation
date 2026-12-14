@@ -431,6 +431,84 @@ function renderImagery(cat, sub)
 	}
 }
 
+// ------------------------------------------------------------------ GEOMOSAIC
+// goescomposite maps (Dec 2026): the station's satellite and the one it
+// relays, stitched into one flat map. Listed in abi.ini as fdcomp<style><sat>.
+var GEO_STYLES = [['geo', 'GeoColor'], ['ir', 'Enhanced IR'], ['wv', 'Water vapor']];
+var GEO_SATS = { '19': 'GOES-19 + GOES-18', '18': 'GOES-18 + Himawari-9' };
+function geoMosaics()
+{
+	var d = (config.categories.abi || {}).data || {}, out = {};
+	Object.keys(d).forEach(function (s) {
+		var m = /^fdcomp(geo|ir|wv)(\d\d)$/.exec(s);
+		if (m) (out[m[2]] = out[m[2]] || {})[m[1]] = s;
+	});
+	return out;
+}
+
+function renderGeoMosaic(sat, style)
+{
+	var all = geoMosaics(), sats = Object.keys(all).sort().reverse();
+	var head = '<header class="page-head"><h1 class="display">GeoMosaic</h1><p class="lede">Your satellite and the one it relays, stitched into one map about once an hour. ' +
+		'The seams are blended so the satellite with the straighter view wins; on the GeoColor map the night side shows the infrared clouds and city lights.</p>';
+	if (!sats.length)
+	{
+		main.innerHTML = head + '</header><p class="empty">No GeoMosaic maps on this station yet. Re-run the installer and answer <b>yes</b> to “Make GeoMosaic maps?”. ' +
+			'The first map appears within an hour, when the relayed satellite’s next image comes in.</p>';
+		return;
+	}
+	if (!all[sat]) sat = sats[0];
+	var styles = GEO_STYLES.filter(function (g) { return all[sat][g[0]]; });
+	if (!all[sat][style]) style = styles[0][0];
+	var sub = all[sat][style], it = config.categories.abi.data[sub], cat = 'abi';
+
+	main.innerHTML = head +
+		(sats.length > 1 ? '<div class="chips" style="margin-top:22px" role="group" aria-label="Satellites">' + sats.map(function (k) {
+			return '<button type="button" data-sat="' + k + '" aria-pressed="' + (k == sat) + '">' + esc(GEO_SATS[k] || ('GOES-' + k)) + '</button>'; }).join('') + '</div>' : '') +
+		'<div class="chips" style="margin-top:' + (sats.length > 1 ? 10 : 22) + 'px" role="group" aria-label="Map">' + styles.map(function (g) {
+			return '<button type="button" data-style="' + g[0] + '" aria-pressed="' + (g[0] == style) + '">' + g[1] + '</button>'; }).join('') + '</div></header>' +
+		'<div class="viewer-meta"><div><h2 class="h2" style="margin:0">' + esc(GEO_SATS[sat] || '') + ' · ' + esc(styles.filter(function (g) { return g[0] == style; })[0][1]) + '</h2>' +
+			'<p class="caption" style="margin:0" id="gmWhen"></p></div><div class="viewer-actions" id="vActions"></div></div>' +
+		'<div class="viewer-frame geomosaic" id="vFrame"><span class="loading">Loading…</span></div>' +
+		'<div class="timeline" id="vTimeline"></div>' +
+		'<p class="caption" style="margin-top:14px">Made on this station by goescomposite (part of goestools). ' +
+			(sat == '19' ? 'GOES-19 relays only GOES-18’s Channel 13, so the GOES-18 side of the GeoColor map is made from its infrared clouds over NASA Blue Marble, and the water vapor map is GOES-19 alone. ' : '') +
+			'City lights: NASA Black Marble 2016.</p>';
+	main.querySelectorAll('[data-sat]').forEach(function (b) { b.addEventListener('click', function () { location.hash = '#/geomosaic/' + b.dataset.sat + '/' + style; }); });
+	main.querySelectorAll('[data-style]').forEach(function (b) { b.addEventListener('click', function () { location.hash = '#/geomosaic/' + sat + '/' + b.dataset.style; }); });
+
+	var frame = document.getElementById('vFrame'), stage = imageStage(frame), actions = document.getElementById('vActions'), currentTs = 0;
+	if (it.videoPath)
+	{
+		var playing = false;
+		var b = el('<button type="button" class="btn"><svg viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z"/></svg><span>Play the loop</span></button>');
+		b.addEventListener('click', function ()
+		{
+			if (!playing) { stage.play(API.video(it.videoPath), function () { b.querySelector('span').textContent = 'Loop not ready yet (it needs 6 maps)'; }); b.querySelector('span').textContent = 'Show still image'; }
+			else { stage.show(API.img(cat, sub, 2000, currentTs), it.title); b.querySelector('span').textContent = 'Play the loop'; }
+			playing = !playing;
+		});
+		actions.appendChild(b);
+	}
+	var full = el('<a class="btn ghost" target="_blank" rel="noopener">Open full resolution</a>');
+	actions.appendChild(full);
+
+	getJSON(API.meta(cat, sub)).then(function (m)
+	{
+		var frames = (m.images || []).slice(-96);
+		if (!frames.length) { frame.innerHTML = '<p class="empty">No map yet. The first one appears when the relayed satellite’s next image comes in (about once an hour).</p>'; full.remove(); return; }
+		var pend = null;
+		timeline(document.getElementById('vTimeline'), frames, function (f, final)
+		{
+			currentTs = f.timestamp;
+			full.href = API.orig(cat, sub, f.timestamp);
+			document.getElementById('gmWhen').textContent = when(f.timestamp);
+			clearTimeout(pend);
+			pend = setTimeout(function () { stage.show(API.img(cat, sub, final ? 2000 : 1200, f.timestamp), it.title + ', ' + when(f.timestamp)); }, final ? 0 : 60);
+		});
+	}).catch(function () { frame.innerHTML = '<p class="empty">The maps could not be loaded.</p>'; full.remove(); });
+}
+
 // every product in a group as a grid of thumbnails
 function renderTiles(cat)
 {
@@ -2041,14 +2119,17 @@ function route()
 	else if (page == 'weather') renderWeather();
 	else if (page == 'space') renderSpace();
 	else if (page == 'receivers') renderReceivers();
+	else if (page == 'geomosaic') renderGeoMosaic(parts[1], parts[2]);
 	else if (page == 'align') renderAlign(parts[1]);
 	else if (page == 'dcs') renderDcs(parts[1]);
 	else if (page == 'settings') renderSettings();
 	else if (page == 'credits') renderCredits();
 	else renderOverview();
-	document.title = (page == 'overview' ? '' : (page == 'emwin' ? 'EMWIN' : page == 'settings' ? 'Local settings' : page == 'align' ? 'Dish alignment' : page == 'dcs' ? 'DCS platforms' : page.charAt(0).toUpperCase() + page.slice(1)) + ', ') + 'USradioguy ground station';
+	document.title = (page == 'overview' ? '' : (page == 'emwin' ? 'EMWIN' : page == 'settings' ? 'Local settings' : page == 'align' ? 'Dish alignment' : page == 'dcs' ? 'DCS platforms' : page == 'geomosaic' ? 'GeoMosaic' : page.charAt(0).toUpperCase() + page.slice(1)) + ', ') + 'USradioguy ground station';
 }
 
-getJSON(API.preload).then(function (c) { config = c; route(); window.addEventListener('hashchange', route); })
+getJSON(API.preload).then(function (c) { config = c;
+	var gm = document.querySelector('.nav a[data-route="geomosaic"]'); if (gm) gm.hidden = !Object.keys(geoMosaics()).length;
+	route(); window.addEventListener('hashchange', route); })
 	.catch(function () { main.innerHTML = '<p class="empty">The station’s data feed is not answering. Check that Apache is running, then reload.</p>'; });
 })();

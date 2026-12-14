@@ -35,7 +35,7 @@ $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES); };
 		</a>
 		<nav class="nav" aria-label="Sections">
 			<a href="#/" data-route="overview">Overview</a>
-			<a href="#/imagery" data-route="imagery">Imagery</a><a href="#/emwin" data-route="emwin">EMWIN</a>
+			<a href="#/imagery" data-route="imagery">Imagery</a><a href="#/geomosaic" data-route="geomosaic" hidden>GeoMosaic</a><a href="#/emwin" data-route="emwin">EMWIN</a>
 			<a href="#/weather" data-route="weather">Weather</a>
 			<a href="#/space" data-route="space">Space weather</a>
 			<a href="#/receivers" data-route="receivers">Receivers</a>

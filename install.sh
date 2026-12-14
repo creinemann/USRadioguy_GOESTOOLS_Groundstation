@@ -169,11 +169,11 @@ fi
 ask FIRES      "Turn on active fires from the internet? yes/no" "no"
 case "$FIRES" in y|Y|yes|YES|Yes) FIRES=yes;; *) FIRES=no;; esac
 if [ -z "${COMPOSITES:-}" ] && [ "$NONINTERACTIVE" != 1 ]; then
-	echo "    Composite maps: every 10 minutes goescomposite stitches your satellite and the one it"
+	echo "    GeoMosaic maps: every 10 minutes goescomposite stitches your satellite and the one it"
 	echo "    relays into one flat map (GOES-18 + Himawari-9, or GOES-19 + GOES-18): GeoColor,"
 	echo "    Channel 13 enhanced IR and water vapor. Uses about 300 MB a day of disk space."
 fi
-ask COMPOSITES "Make composite maps? yes/no" "$([ $PI3 = 1 ] && echo no || echo yes)"
+ask COMPOSITES "Make GeoMosaic maps (satellites stitched into one map)? yes/no" "$([ $PI3 = 1 ] && echo no || echo yes)"
 case "$COMPOSITES" in y|Y|yes|YES|Yes) COMPOSITES=yes;; *) COMPOSITES=no;; esac
 if [ -z "${DCS:-}" ] && [ "$NONINTERACTIVE" != 1 ]; then
 	echo "    GOES DCS: reports from river gauges, rain gauges and weather stations relayed through"
@@ -314,11 +314,11 @@ if sudo grep -q "USRG_GeoColor" /etc/goestools/goesproc-goesr.conf && ! sudo gre
 	fi
 	rm -f "$__tmp"
 fi
-# Composite maps (Dec 2026): a GOES-19 station keeps the GOES-18 Channel 13 that GOES-19
+# GeoMosaic maps (Dec 2026): a GOES-19 station keeps the GOES-18 Channel 13 that GOES-19
 # relays. Add that handler to a kept config.
 if [ "$COMPOSITES" = yes ] && [ "$SAT" = goes19 ] && ! sudo grep -q 'origin = "goes18"' /etc/goestools/goesproc-goesr.conf; then
 	sudo cp -p /etc/goestools/goesproc-goesr.conf /etc/goestools/goesproc-goesr.conf.before-composites
-	printf '\n# GOES-18 images relayed by GOES-19 (added by install.sh for composite maps)\n[[handler]]\ntype = "image"\norigin = "goes18"\nregions = [ "fd" ]\ndirectory = "./goes18/{region:short|lower}/{channel:short|lower}/{time:%%Y-%%m-%%d}"\nfilename = "goes18_{region:short}_{channel:short}_{time:%%Y%%m%%dT%%H%%M%%SZ}"\nformat = "jpg"\njson = false\n' \
+	printf '\n# GOES-18 images relayed by GOES-19 (added by install.sh for GeoMosaic maps)\n[[handler]]\ntype = "image"\norigin = "goes18"\nregions = [ "fd" ]\ndirectory = "./goes18/{region:short|lower}/{channel:short|lower}/{time:%%Y-%%m-%%d}"\nfilename = "goes18_{region:short}_{channel:short}_{time:%%Y%%m%%dT%%H%%M%%SZ}"\nformat = "jpg"\njson = false\n' \
 		| sudo tee -a /etc/goestools/goesproc-goesr.conf >/dev/null
 	ok "goesproc now keeps the GOES-18 images GOES-19 relays (backup: goesproc-goesr.conf.before-composites)"
 fi
@@ -494,7 +494,7 @@ if [ $HAVE_SYSTEMD = 1 ]; then
 	else sudo systemctl disable --now groundstation-fires.timer >/dev/null 2>&1 || true; fi
 	if [ "$COMPOSITES" = yes ] && [ -f /etc/goestools/goescomposite.conf ]; then
 		sudo systemctl enable --now groundstation-composite.timer >/dev/null
-		ok "composite maps every 10 minutes (Imagery page; by hand: goescomposite --config /etc/goestools/goescomposite.conf --verbose)"
+		ok "GeoMosaic maps every 10 minutes (Earth Lab GeoMosaic page; by hand: goescomposite --config /etc/goestools/goescomposite.conf --verbose)"
 	else sudo systemctl disable --now groundstation-composite.timer >/dev/null 2>&1 || true; fi
 	if [ "$DCS" = yes ]; then
 		sudo systemctl enable --now groundstation-dcs.timer >/dev/null
