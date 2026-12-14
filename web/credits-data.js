@@ -27,6 +27,7 @@ window.CREDITS = [
 	] },
 	{ title: "Earth imagery and maps", items: [
 		{ name: "NASA Blue Marble", by: "NASA Earth Observatory, Reto Stöckli", link: "https://visibleearth.nasa.gov/collection/1484/blue-marble", text: "Monthly land colors used by USRG GeoColor and GeoFusion." },
+		{ name: "NASA Black Marble 2016", by: "NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA GSFC", link: "https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps", text: "City lights on the night side of the GeoColor composite maps." },
 		{ name: "Natural Earth", link: "https://www.naturalearthdata.com", text: "Coastlines, borders and state lines on the map overlays (public domain)." }
 	] },
 	{ title: "Space weather", items: [
