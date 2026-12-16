@@ -399,7 +399,7 @@ function renderImagery(cat, sub)
 				if (cat == 'solar' && window.LAB_SPACENET === true && !document.getElementById('loopWhy'))
 					b.insertAdjacentHTML('afterend', '<p class="caption" id="loopWhy">A loop is made once there are at least 6 images. With internet space weather, each press of Download on the Space page adds one (10 minutes apart); loops are rebuilt every 30 minutes.</p>');
 			}); b.querySelector('span').textContent = 'Show still image'; }
-			else { stage.show(API.img(cat, sub, 1600, currentTs), it.title); b.querySelector('span').textContent = 'Play the loop'; }
+			else { if (currentTs) stage.show(API.img(cat, sub, 1600, currentTs), it.title); else { stage.clear && stage.clear(); frame.innerHTML = '<span class="loading">No images received yet today.</span>'; stage = imageStage(frame); } b.querySelector('span').textContent = 'Play the loop'; }
 			playing = !playing;
 		});
 		actions.appendChild(b);
@@ -410,7 +410,7 @@ function renderImagery(cat, sub)
 	getJSON(API.meta(cat, sub)).then(function (m)
 	{
 		var frames = (m.images || []).slice(-96);
-		if (!frames.length) { videoOnly(); return; }
+		if (!frames.length) { noImages(); return; }
 		var pend = null;
 		timeline(document.getElementById('vTimeline'), frames, function (f, final)
 		{
@@ -419,7 +419,17 @@ function renderImagery(cat, sub)
 			clearTimeout(pend);
 			pend = setTimeout(function () { stage.show(API.img(cat, sub, final ? 1600 : 960, f.timestamp), it.title + ', ' + when(f.timestamp)); }, final ? 0 : 60);
 		});
-	}).catch(videoOnly);
+	}).catch(noImages);
+
+	// Nothing in today's folder (or no folder yet). Video-only products
+	// (autoplay = true: tiled timelapses, radar loops) play their video; a
+	// still-image product says so and leaves the loop to the Play button.
+	function noImages()
+	{
+		if (it.autoplay) { videoOnly(); return; }
+		full.remove();
+		frame.innerHTML = '<span class="loading">No images received yet today.' + (it.videoPath ? ' Press <b>Play the loop</b> to see the last 24 hours.' : '') + '</span>';
+	}
 
 	// some products (the tiled timelapses) are only a video, with no still images
 	function videoOnly()
