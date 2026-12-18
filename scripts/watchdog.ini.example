@@ -55,8 +55,10 @@ temp_c          = 80
 undervoltage    = yes
 ; alert when no new image has been written for this many minutes (0 = off)
 imagery_minutes = 30
-; tell me when goesproc skips color images (band 2 and band 13 scan times too far apart)
-color_skips     = yes
+; tell me when goesproc skips color images (band 2 and band 13 scan times too far apart).
+; Off for now: NOAA's rebroadcast often stamps the bands minutes apart (being fixed), so
+; this would alert many times a day. Skips still show in the Earth Lab. Set to yes to turn on.
+color_skips     = no
 ; gaps in the normal image cadence: notify, log (website only) or off.
 ; Each gap is marked "upstream" (the signal was fine, NOAA didn't send it)
 ; or "this station" (the signal was lost).

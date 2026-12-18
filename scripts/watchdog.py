@@ -41,7 +41,7 @@ def load_config(path):
 		'checks': {'interval': '60', 'processes': 'goesrecv, goesproc', 'restarts': '3',
 			'stats': '127.0.0.1:6002', 'signal_minutes': '5', 'min_ok_percent': '50', 'max_viterbi': '0',
 			'disk_percent': '85', 'memory_percent': '90', 'temp_c': '80', 'undervoltage': 'yes',
-			'imagery_minutes': '30', 'color_skips': 'yes', 'gaps': 'notify', 'gap_hours': '1'},
+			'imagery_minutes': '30', 'color_skips': 'no', 'gaps': 'notify', 'gap_hours': '1'},
 	})
 	if not c.read(path):
 		sys.exit(f'watchdog: no settings file at {path} (copy watchdog.ini.example there)')
