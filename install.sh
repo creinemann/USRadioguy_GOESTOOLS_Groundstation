@@ -195,6 +195,12 @@ if [ "$WATCHDOG" = yes ]; then
 		echo "    you know (e.g. $(echo "${STATION:-station}" | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]' | cut -c1-12)-$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n'))."
 	fi
 	ask WD_NTFY  "ntfy topic for phone alerts (Enter = none)" "none"
+	# ntfy topics are letters, numbers, - and _ only
+	if [ "${WD_NTFY:-none}" != none ]; then
+		__t="$(printf '%s' "$WD_NTFY" | tr ' ' '-' | tr -cd 'A-Za-z0-9_-' | cut -c1-64)"
+		[ "$__t" != "$WD_NTFY" ] && warn "ntfy topics can't have spaces or symbols - using: $__t"
+		WD_NTFY="${__t:-none}"
+	fi
 	ask WD_EMAIL "Email address for alerts (Enter = none; sends through Gmail with an app password)" "none"
 fi
 ask OS_UPDATES "Install Raspberry Pi OS updates now, and security updates automatically from now on? yes/no (recommended: yes)" "yes"
@@ -524,8 +530,15 @@ if [ $HAVE_SYSTEMD = 1 ]; then
 			__mail=""; [ "${WD_EMAIL:-none}" != none ] && __mail="$WD_EMAIL"
 			__pass=""
 			if [ -n "$__mail" ] && [ "$NONINTERACTIVE" != 1 ]; then
-				echo "    Gmail app password for $__mail (Google account > Security > 2-Step Verification >"
-				read -r -s -p "    App passwords; Enter to skip and add it later to $WD_INI): " __pass || true; echo
+				echo "    Gmail app password for $__mail: 16 letters, from myaccount.google.com/apppasswords"
+				for __try in 1 2 3; do
+					read -r -s -p "    App password (it won't show; Enter to skip and add it later): " __pass || true; echo
+					__pass="${__pass// /}"
+					[ -z "$__pass" ] && break
+					[[ $__pass =~ ^[A-Za-z]{16}$ ]] && break
+					warn "that was ${#__pass} characters - a Gmail app password is 16 letters"; __pass=""
+				done
+				[ -z "$__pass" ] && warn "no password saved - later run:  python3 $REPO/scripts/watchdog.py --set-password"
 			fi
 			sudo mkdir -p /etc/groundstation
 			STATION="$STATION" DATA="$DATA" PROCS="$__procs" NTFY="$__ntfy" MAIL="$__mail" PASS="$__pass" python3 - "$REPO/scripts/watchdog.ini.example" <<'PYEOF' | sudo tee "$WD_INI" >/dev/null

@@ -21,7 +21,7 @@ Only the Python 3 standard library is used.
 
 Copyright 2026 Carl Reinemann (USRadioguy). GPL v3.
 """
-import argparse, configparser, datetime as dt, json, os, re, smtplib, socket, ssl, statistics, struct, subprocess, sys, time, urllib.request
+import argparse, configparser, getpass, datetime as dt, json, os, re, smtplib, socket, ssl, statistics, struct, subprocess, sys, time, urllib.error, urllib.request
 from email.message import EmailMessage
 
 CONFIG = '/etc/groundstation/watchdog.ini'
@@ -315,6 +315,8 @@ def send(cfg, title, body, priority='default', tags=''):
 		try:
 			urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(doc).encode('utf-8'), headers=h, method='POST'), timeout=15).read()
 			sent.append('ntfy')
+		except urllib.error.HTTPError as e:
+			log(f'ntfy failed: {e} - {e.read().decode("utf-8", "replace")[:200]}')
 		except Exception as e:
 			log(f'ntfy failed: {e}')
 	if n.get('email_to', '').strip():
@@ -336,6 +338,10 @@ def send(cfg, title, body, priority='default', tags=''):
 			srv.send_message(m)
 			srv.quit()
 			sent.append('email')
+		except smtplib.SMTPAuthenticationError as e:
+			log(f'email failed: Gmail refused the login ({e.smtp_code}). Check smtp_user and the app password (python3 watchdog.py --set-password).')
+		except smtplib.SMTPServerDisconnected as e:
+			log(f'email failed: the mail server hung up ({e}). With Gmail this usually means the app password is wrong; set it again with: python3 watchdog.py --set-password')
 		except Exception as e:
 			log(f'email failed: {e}')
 	return sent
@@ -480,6 +486,35 @@ def write_status(cfg, st, now, stats):
 		log(f'cannot write {data}/watchdog.json: {e}')
 
 
+def set_password(path):
+	"""Ask for the app password without showing it, and save it in place (keeps the file's owner and mode)."""
+	try:
+		with open(path) as f:
+			text = f.read()
+	except OSError as e:
+		return f'cannot read {path}: {e.strerror}'
+	print('Paste or type the 16-letter Gmail app password (it will not show). Spaces are fine.')
+	for _ in range(3):
+		pw = getpass.getpass('App password: ').replace(' ', '').strip()
+		if re.fullmatch(r'[A-Za-z]{16}', pw):
+			break
+		print(f'That was {len(pw)} characters; a Gmail app password is 16 letters. Try again.' if pw else 'Nothing typed.')
+	else:
+		if not pw or input('Save it anyway (not a Gmail app password)? yes/no: ').strip().lower() not in ('y', 'yes'):
+			return 'not saved'
+	if re.search(r'(?m)^smtp_password\s*=.*$', text):
+		text = re.sub(r'(?m)^(smtp_password\s*=).*$', lambda m: m.group(1) + ' ' + pw, text, count=1)
+	else:
+		text = re.sub(r'(?m)^\[notify\]\s*$', lambda m: m.group(0) + '\nsmtp_password = ' + pw, text, count=1)
+	try:
+		with open(path, 'w') as f:
+			f.write(text)
+	except OSError as e:
+		return f'cannot write {path}: {e.strerror} (run it as the user that owns the file)'
+	print('Saved. Now try:  python3 ' + os.path.abspath(sys.argv[0]) + ' --test')
+	return 0
+
+
 def load_state():
 	try:
 		with open(STATE) as f:
@@ -502,15 +537,24 @@ def main():
 	ap.add_argument('--config', default=CONFIG)
 	ap.add_argument('--state', default=STATE)
 	ap.add_argument('--test', action='store_true', help='send a test message and exit')
+	ap.add_argument('--set-password', action='store_true', help='type the email (Gmail app) password and save it in the settings file')
 	ap.add_argument('--once', action='store_true', help='run the checks once, print them, send nothing')
 	a = ap.parse_args()
 	STATE = a.state
+	if a.set_password:
+		sys.exit(set_password(a.config))
 	cfg = load_config(a.config)
 	name = cfg.get('station', 'name')
 
 	if a.test:
 		sent = send(cfg, f'📡 {name}: watchdog test', f'Test message from the {name} watchdog on {socket.gethostname()}. If you can read this, alerts will reach you.', 'default', 'satellite')
-		print('sent by: ' + (', '.join(sent) or 'nothing - set ntfy_topic and/or email_to in ' + a.config))
+		n = cfg['notify']
+		if sent:
+			print('sent by: ' + ', '.join(sent))
+		elif not n.get('ntfy_topic', '').strip() and not n.get('email_to', '').strip():
+			print('nothing sent: set ntfy_topic and/or email_to in ' + a.config)
+		else:
+			print('nothing sent: see the error above')
 		sys.exit(0 if sent else 1)
 
 	if a.once:
