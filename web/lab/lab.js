@@ -1765,9 +1765,46 @@ function dcsBst(r, p)
 	});
 }
 
+// SensorGnome receivers relayed over GOES (NOAA/CO-OPS design, e.g. CC3007E6).
+// Plain-text lines: "C,<unix time>,<clock state>,<correction>" every 10 minutes,
+// "T<port>,<unix time>,<tag id hex>,<dBm>" for each CTT tag detection, and
+// "Bye.<battery volts>,..." (or just "<volts>,...") to end the message.
+function dcsSgLines(r) { return (r.text || '').replace(/\r/g, '').split(/\n|\s+(?=C,|T\d+,|Bye\.)/).map(function (x) { return x.trim().replace(/^["`]+/, ''); }).filter(Boolean); }
+function dcsIsSg(r) { var l = dcsSgLines(r); return l.some(function (x) { return /^Bye\.[\d.]+,/.test(x); }) && l.some(function (x) { return /^(C|T\d+),\d{9,}/.test(x); }); }
+function dcsSensorGnome(r)
+{
+	if (!dcsIsSg(r)) return null;
+	var tx = dcsTime(r.time), bat = [], clk = [];
+	dcsSgLines(r).forEach(function (l)
+	{
+		var m;
+		if ((m = /^C,(\d+(?:\.\d+)?),(-?\d+),(-?\d+)/.exec(l))) clk.push({ t: Math.round(+m[1]), v: +m[2] });
+		else if ((m = /^(?:Bye\.)?(\d{1,2}\.\d+),\d+,\d+,\d+/.exec(l)) || (m = /^(?:No messages[^\n]*?)(\d{1,2}\.\d+),/.exec(l))) bat.push({ t: tx, v: +m[1] });
+	});
+	var out = [];
+	if (bat.length) out.push({ code: 'VB', label: 'Battery (volts)', sg: true, points: bat });
+	if (clk.length) out.push({ code: 'CLK', label: 'Receiver clock state', sg: true, points: clk });
+	return out.length ? out : null;
+}
+function dcsSgTags(reports)
+{
+	var seen = {}, out = [];
+	reports.forEach(function (r)
+	{
+		dcsSgLines(r).forEach(function (l)
+		{
+			var m = /^T(\d+),(\d+(?:\.\d+)?),([0-9A-Fa-f]{6,10}),(-?\d+)/.exec(l);
+			if (!m) return;
+			var k = m[2] + m[3]; if (seen[k]) return; seen[k] = 1;
+			out.push({ port: m[1], t: +m[2], id: m[3].toUpperCase(), rssi: +m[4] });
+		});
+	});
+	return out.sort(function (a, b) { return b.t - a.t; });
+}
+
 function dcsValues(r, p)
 {
-	var out = dcsParse(r) || dcsPseudo(r, p) || dcsBst(r, p) || dcsUscrn(r, p) || dcsLabelled(r, p) || dcsTable(r, p);
+	var out = dcsSensorGnome(r) || dcsParse(r) || dcsPseudo(r, p) || dcsBst(r, p) || dcsUscrn(r, p) || dcsLabelled(r, p) || dcsTable(r, p);
 	if (out) out.forEach(function (sr) { sr.points.forEach(function (pt) { pt.v = dcsClean(sr.code, pt.v); }); });
 	return out;
 }
@@ -1890,6 +1927,17 @@ function dcsWatching(st)
 
 var DCS_RANGES = [3, 7, 30];
 function dcsDays() { var d = 3; try { d = +localStorage.getItem('dcsDays') || 3; } catch (e) {} return DCS_RANGES.indexOf(d) >= 0 ? d : 3; }
+function dcsSgCard(reports, days)
+{
+	var from = Date.now() / 1000 - days * 86400, tags = dcsSgTags(reports).filter(function (x) { return x.t >= from; });
+	return '<p class="caption" style="margin:12px 0 0">SensorGnome wildlife-tag receiver sending its log over GOES (NOAA/CO-OPS design). Battery is the voltage at the end of each hourly message; it climbs in daylight from solar charging. Clock state is the receiver’s own clock status every 10 minutes (2 = normal; 1 and -1 show the clock being reset or corrected).</p>' +
+		'<h4 class="dcs-sg-h">Tag detections' + (tags.length ? ' (' + tags.length + ')' : '') + '</h4>' +
+		(tags.length ? '<table class="dcs-sg"><tr><th>Time</th><th>Tag ID</th><th>Signal</th><th>Port</th></tr>' + tags.slice(0, 50).map(function (x)
+		{ return '<tr><td>' + esc(when(Math.round(x.t))) + '</td><td><code>' + esc(x.id) + '</code></td><td>' + x.rssi + ' dBm</td><td>' + esc(x.port) + '</td></tr>'; }).join('') + '</table>' +
+		'<p class="caption" style="margin:6px 0 0">CTT tag IDs. A weak hit with an ID full of F’s is often radio noise rather than a real tag.</p>'
+		: '<p class="caption" style="margin:6px 0 0">No tags heard in this period.</p>');
+}
+
 function dcsPlatform(st, addr)
 {
 	var days = dcsDays();
@@ -1899,8 +1947,8 @@ function dcsPlatform(st, addr)
 		var series = {};
 		var labels = {};
 		var anyCoded = false;
-		var isUscrn = false;
-		p.reports.forEach(function (r) { (dcsValues(r, p) || []).forEach(function (s) { if (s.coded) anyCoded = true; if (s.uscrn) isUscrn = true; labels[s.code] = s.label; (series[s.code] = series[s.code] || []).push.apply(series[s.code], s.points); }); });
+		var isUscrn = false, isSg = false;
+		p.reports.forEach(function (r) { (dcsValues(r, p) || []).forEach(function (s) { if (s.coded) anyCoded = true; if (s.uscrn) isUscrn = true; if (s.sg) isSg = true; labels[s.code] = s.label; (series[s.code] = series[s.code] || []).push.apply(series[s.code], s.points); }); });
 		var names = Object.keys(series), last = p.reports[0];
 		var info = [['NESDIS address', p.addr], ['NWS id', p.id], ['Owner', p.owner], ['Location', p.lat != null ? p.lat.toFixed(3) + ', ' + p.lon.toFixed(3) : ''],
 			['Sensors', (p.pe || []).join(' ')], ['Channel', last ? last.ch + ' · ' + last.sc + ' · ' + last.baud + ' bd' : (p.heard ? p.heard.ch : '')],
@@ -1916,7 +1964,7 @@ function dcsPlatform(st, addr)
 			{
 				var pts = series[n].slice().sort(function (a, b) { return b.t - a.t; });
 				return '<div class="dcs-s"><div class="dcs-s-h"><span>' + esc(labels[n]) + (labels[n] != n ? ' <small>' + esc(n) + '</small>' : '') + '</span><b>' + dcsFmt(pts[0].v) + '</b></div>' + dcsSpark(pts, Date.now() / 1000 - days * 86400) + '</div>';
-			}).join('') + '</div>' + (isUscrn ? '<p class="caption" style="margin:12px 0 0">USCRN climate station. Air temperature is the average of its three thermometers, leaving out one that disagrees with the other two (NCEI’s method). Humidity, surface temperature, wind, solar and wetness were matched against NCEI’s own published 5-minute values. Rain isn’t shown: NCEI works it out from the gauge’s weighing wires with its own filtering.</p>' : '') + (anyCoded && !isUscrn ? '<p class="caption" style="margin:12px 0 0">Readings matched to the NWS sensor list for this platform. Coded and fixed-point values assume two decimal places, as the NWS does; a few platforms use another scale.</p>' : '') : '<div class="dcs-none">' + (p.reports.length ? 'This platform’s reports are in a format that is not decoded yet; the raw reports are below.' : 'No reports saved yet.') + '</div>') +
+			}).join('') + '</div>' + (isUscrn ? '<p class="caption" style="margin:12px 0 0">USCRN climate station. Air temperature is the average of its three thermometers, leaving out one that disagrees with the other two (NCEI’s method). Humidity, surface temperature, wind, solar and wetness were matched against NCEI’s own published 5-minute values. Rain isn’t shown: NCEI works it out from the gauge’s weighing wires with its own filtering.</p>' : '') + (isSg ? dcsSgCard(p.reports, days) : '') + (anyCoded && !isUscrn ? '<p class="caption" style="margin:12px 0 0">Readings matched to the NWS sensor list for this platform. Coded and fixed-point values assume two decimal places, as the NWS does; a few platforms use another scale.</p>' : '') : '<div class="dcs-none">' + (p.reports.length ? 'This platform’s reports are in a format that is not decoded yet; the raw reports are below.' : 'No reports saved yet.') + '</div>') +
 			'</section></div>' +
 			'<section class="al-card" style="margin-top:20px"><h3><span>Reports</span><span>newest first</span></h3><div class="dcs-raw">' +
 			p.reports.slice(0, 60).map(function (r) { return '<div><time>' + esc(when(dcsTime(r.time))) + '</time><code>' + esc(r.missed ? '(missed: no report in its time window)' : r.text) + '</code></div>'; }).join('') +

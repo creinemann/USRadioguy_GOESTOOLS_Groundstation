@@ -501,6 +501,10 @@ body { overflow-x: clip; }
 .dcs-s-h { display: flex; justify-content: space-between; font-size: 14px; } .dcs-s-h span { color: var(--graphite); } .dcs-s-h b { font-weight: 600; }
 .dcs-spark { width: 100%; height: 60px; display: block; margin-top: 4px; }
 .dcs-range { display: flex; justify-content: space-between; color: var(--graphite); font-size: 11px; }
+.dcs-sg-h { margin: 16px 0 6px; font-size: 13px; color: var(--graphite); font-weight: 600; }
+.dcs-sg { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dcs-sg th { text-align: left; color: var(--graphite); font-weight: 500; padding: 4px 8px 4px 0; }
+.dcs-sg td { border-top: 1px solid var(--line); padding: 5px 8px 5px 0; }
 .dcs-raw { max-height: 420px; overflow: auto; font-size: 13px; }
 .dcs-raw div { display: grid; grid-template-columns: 110px 1fr; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
 .dcs-raw time { color: var(--graphite); } .dcs-raw code { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--starlight); }
