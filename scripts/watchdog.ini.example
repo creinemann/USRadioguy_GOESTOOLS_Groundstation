@@ -69,5 +69,6 @@ gap_hours       = 1
 ; (false color, LUTs, USRG_GeoColor/GeoFusion/ActiveFires) are skipped by goesproc when
 ; NOAA stamps band 2 and band 13 minutes apart, so they'd report gaps that aren't the
 ; station's fault. The single channels (ch02, ch13...) still show any real gap.
-; Empty = check every product.
-gap_ignore      = USRG_*, fc, *LUT*
+; Mesoscale (m1, m2) is left out too: NOAA sends it on a changing schedule over HRIT.
+; A pattern matches the product folder (fc) or its whole path (*/m1/*). Empty = check every product.
+gap_ignore      = USRG_*, fc, *LUT*, */m1/*, */m2/*

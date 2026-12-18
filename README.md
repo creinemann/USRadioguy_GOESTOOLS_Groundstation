@@ -439,7 +439,7 @@ Answer **yes** to *"Turn on the station watchdog?"*. Every minute it checks:
 | Pi health | imagery drive over 85% full, memory over 90%, CPU over 80 °C, power supply under-voltage |
 | Imagery | no new image for 30 minutes |
 | Color skips (off for now) | goesproc skipped false color / GeoColor because band 2 and band 13 had different scan times. Off by default while NOAA fixes the band timing on the rebroadcast; turn on with `color_skips = yes` |
-| Gaps | a single-channel product (ch02, ch13...; color products are left out, see `gap_ignore`) missed its usual cadence; marked *upstream* if the signal was locked the whole time (NOAA didn't send it) or *this station* if the signal was lost |
+| Gaps | a full-disk single-channel product (ch02, ch13...; color products and mesoscale are left out, see `gap_ignore`) missed its usual cadence; marked *upstream* if the signal was locked the whole time (NOAA didn't send it) or *this station* if the signal was lost |
 
 You get one message when a problem starts, one when it clears, a reminder
 every 4 hours while it lasts, and, if you like, a daily report.

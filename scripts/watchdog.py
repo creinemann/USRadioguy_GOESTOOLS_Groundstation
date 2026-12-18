@@ -41,7 +41,7 @@ def load_config(path):
 		'checks': {'interval': '60', 'processes': 'goesrecv, goesproc', 'restarts': '3',
 			'stats': '127.0.0.1:6002', 'signal_minutes': '5', 'min_ok_percent': '50', 'max_viterbi': '0',
 			'disk_percent': '85', 'memory_percent': '90', 'temp_c': '80', 'undervoltage': 'yes',
-			'imagery_minutes': '30', 'color_skips': 'no', 'gaps': 'notify', 'gap_hours': '1', 'gap_ignore': 'USRG_*, fc, *LUT*'},
+			'imagery_minutes': '30', 'color_skips': 'no', 'gaps': 'notify', 'gap_hours': '1', 'gap_ignore': 'USRG_*, fc, *LUT*, */m1/*, */m2/*'},
 	})
 	if not c.read(path):
 		sys.exit(f'watchdog: no settings file at {path} (copy watchdog.ini.example there)')
@@ -280,7 +280,7 @@ def find_gaps(cfg, files, st, now):
 	out = []
 	for prod, times in files.items():
 		leaf = prod.rsplit('/', 1)[-1].lower()
-		if any(fnmatch.fnmatchcase(leaf, pat) for pat in ignore):
+		if any(fnmatch.fnmatchcase(leaf, pat) or fnmatch.fnmatchcase(prod.lower(), pat) for pat in ignore):
 			continue
 		recent = [t for t in times if now - t < 6 * 3600]
 		if len(recent) < 8:
@@ -291,7 +291,10 @@ def find_gaps(cfg, files, st, now):
 		usual = statistics.median(steps)
 		if usual > 3 * 3600:
 			continue
-		limit = max(2.5 * usual, usual + 900)
+		# a product with a regular longer pause in its schedule (e.g. every 30 minutes) isn't a gap:
+		# allow 1.5 x the longest step that shows up often (90th percentile) over the last 6 hours
+		often = sorted(steps)[int(0.9 * (len(steps) - 1))]
+		limit = max(2.5 * usual, usual + 900, 1.5 * often)
 		# a gap counts once the next image has arrived (a gap still open shows up as "no new imagery")
 		for a, b in zip(recent, recent[1:]):
 			if now - b >= look or b - a <= limit:
