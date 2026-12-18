@@ -462,10 +462,20 @@ def round_once(cfg, st, now, quiet=False):
 		events.append({'t': int(now), 'kind': 'recovered', 'msg': r})
 	st['events'] = [e for e in events if now - e['t'] < 7 * 86400][-200:]
 
+	# messages that couldn't be sent (no internet, wrong password...) wait in an outbox and are
+	# tried again each round for a day, so a problem is never reported only into the void
+	box = [m for m in st.get('outbox', []) if now - m[4] < 86400]
 	for title, body, pri, tags in msgs:
 		log(f'{title}\n{body}')
-		if not quiet:
-			send(cfg, title, body, pri, tags)
+		box.append([title, body, pri, tags, int(now)])
+	if not quiet:
+		left = []
+		for m in box:
+			late = '' if now - m[4] < 120 else f'(from {fmt_time(m[4])}, delayed: it could not be sent then)\n'
+			if not send(cfg, m[0], late + m[1], m[2], m[3]):
+				left.append(m)
+		box = left
+	st['outbox'] = box[-30:]
 
 	write_status(cfg, st, now, stats)
 	return res, skips, gaps
@@ -570,7 +580,7 @@ def main():
 	st = load_state()
 	st.setdefault('started', int(time.time()))
 	if len(st) == 1:
-		send(cfg, f'📡 {name}: watchdog started', 'The station watchdog is now checking this station every minute.', 'min', 'satellite')
+		st['outbox'] = [[f'📡 {name}: watchdog started', 'The station watchdog is now checking this station every minute.', 'min', 'satellite', int(time.time())]]
 	interval = max(20, cfg.getint('checks', 'interval'))
 	log(f'watchdog for {name}: checking every {interval} s')
 	while True:
