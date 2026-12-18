@@ -449,8 +449,13 @@ every 4 hours while it lasts, and, if you like, a daily report.
   and subscribe to a topic name only you know, then give the installer the
   same name. Anyone who knows the name can read the messages, so make it
   hard to guess.
-- **Email:** through Gmail with an *app password* (Google account →
-  Security → 2-Step Verification → App passwords), not your normal password.
+- **Email:** through Gmail with an *app password*, not your normal password.
+  Make one at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords)
+  (2-Step Verification must be on), name it e.g. "Ground station watchdog".
+  Google shows it **once**, as 4 groups of 4 characters with spaces between
+  (`abcd efgh ijkl mnop`). When the installer asks, type the 16 characters
+  **without the spaces** and nothing else. To change it later:
+  `python3 /opt/groundstation/scripts/watchdog.py --set-password`
 
 Settings are in `/etc/groundstation/watchdog.ini` (readable only by you).
 After a change:

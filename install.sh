@@ -530,13 +530,13 @@ if [ $HAVE_SYSTEMD = 1 ]; then
 			__mail=""; [ "${WD_EMAIL:-none}" != none ] && __mail="$WD_EMAIL"
 			__pass=""
 			if [ -n "$__mail" ] && [ "$NONINTERACTIVE" != 1 ]; then
-				echo "    Gmail app password for $__mail: 16 letters, from myaccount.google.com/apppasswords"
+				echo "    Gmail app password for $__mail: the 16 characters Google shows in 4 groups of 4 (type them without the spaces), from myaccount.google.com/apppasswords"
 				for __try in 1 2 3; do
 					read -r -s -p "    App password (it won't show; Enter to skip and add it later): " __pass || true; echo
 					__pass="${__pass// /}"
 					[ -z "$__pass" ] && break
-					[[ $__pass =~ ^[A-Za-z]{16}$ ]] && break
-					warn "that was ${#__pass} characters - a Gmail app password is 16 letters"; __pass=""
+					[[ $__pass =~ ^[A-Za-z0-9]{16}$ ]] && break
+					warn "that was ${#__pass} characters - a Gmail app password is 16 characters"; __pass=""
 				done
 				[ -z "$__pass" ] && warn "no password saved - later run:  python3 $REPO/scripts/watchdog.py --set-password"
 			fi

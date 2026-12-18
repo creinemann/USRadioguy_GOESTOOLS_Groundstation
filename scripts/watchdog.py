@@ -493,12 +493,12 @@ def set_password(path):
 			text = f.read()
 	except OSError as e:
 		return f'cannot read {path}: {e.strerror}'
-	print('Paste or type the 16-letter Gmail app password (it will not show). Spaces are fine.')
+	print('Paste or type the 16-character Gmail app password, shown by Google as 4 groups of 4 (it will not show). Spaces are fine.')
 	for _ in range(3):
 		pw = getpass.getpass('App password: ').replace(' ', '').strip()
-		if re.fullmatch(r'[A-Za-z]{16}', pw):
+		if re.fullmatch(r'[A-Za-z0-9]{16}', pw):
 			break
-		print(f'That was {len(pw)} characters; a Gmail app password is 16 letters. Try again.' if pw else 'Nothing typed.')
+		print(f'That was {len(pw)} characters; a Gmail app password is 16 characters. Try again.' if pw else 'Nothing typed.')
 	else:
 		if not pw or input('Save it anyway (not a Gmail app password)? yes/no: ').strip().lower() not in ('y', 'yes'):
 			return 'not saved'
