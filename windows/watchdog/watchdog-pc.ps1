@@ -12,6 +12,7 @@
   Messages go to the same ntfy topic / email as the Pis.
 
   Settings: watchdog-pc.ini next to this script (copy watchdog-pc.ini.example).
+    powershell -ExecutionPolicy Bypass -File watchdog-pc.ps1 -SetPassword   type the Gmail app password (not shown) and save it
     powershell -ExecutionPolicy Bypass -File watchdog-pc.ps1 -Test      send a test message
     powershell -ExecutionPolicy Bypass -File watchdog-pc.ps1 -Once      check once, show results, send nothing
     powershell -ExecutionPolicy Bypass -File watchdog-pc.ps1 -Install   run every 5 minutes (Task Scheduler; run as Administrator)
@@ -20,7 +21,7 @@
   Copyright 2026 Carl Reinemann (USRadioguy). GPL v3.
 #>
 [CmdletBinding()]
-param([switch]$Test, [switch]$Once, [switch]$Install, [switch]$Uninstall, [string]$Config = '')
+param([switch]$Test, [switch]$Once, [switch]$Install, [switch]$Uninstall, [switch]$SetPassword, [string]$Config = '')
 
 $ErrorActionPreference = 'Continue'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -58,6 +59,22 @@ if ($Install) {
 }
 
 if (-not (Test-Path -LiteralPath $Config)) { Write-Host "No settings file: $Config (copy watchdog-pc.ini.example)"; exit 1 }
+if ($SetPassword) {
+    Write-Host 'Gmail app password: Google shows 4 groups of 4; type the 16 characters (spaces are fine). It will not show.'
+    for ($i = 0; $i -lt 3; $i++) {
+        $sec = Read-Host 'App password' -AsSecureString
+        $pw = ([Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))) -replace '\s', ''
+        if ($pw -match '^[A-Za-z0-9]{16}$') { break }
+        Write-Host "That was $($pw.Length) characters; a Gmail app password is 16." -ForegroundColor Yellow; $pw = ''
+    }
+    if (-not $pw) { Write-Host 'Not saved.'; exit 1 }
+    $lines = Get-Content -LiteralPath $Config -Encoding UTF8
+    $done = $false
+    $lines = $lines | ForEach-Object { if (-not $done -and $_ -match '^\s*smtp_password\s*=') { $done = $true; "smtp_password = $pw" } else { $_ } }
+    Set-Content -LiteralPath $Config -Value $lines -Encoding UTF8
+    Write-Host 'Saved. Now try:  -Test' -ForegroundColor Green
+    exit 0
+}
 $ini = Read-Ini $Config
 $notify = $ini['notify']; $pc = $ini['pc']
 $pcName = Get-Setting $pc 'name' $env:COMPUTERNAME
