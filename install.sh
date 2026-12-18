@@ -182,9 +182,24 @@ if [ -z "${DCS:-}" ] && [ "$NONINTERACTIVE" != 1 ]; then
 fi
 ask DCS        "Turn on GOES DCS platform reports? yes/no" "no"
 case "$DCS" in y|Y|yes|YES|Yes) DCS=yes;; *) DCS=no;; esac
+if [ -z "${WATCHDOG:-}" ] && [ "$NONINTERACTIVE" != 1 ]; then
+	echo "    Watchdog: checks the station every minute and sends you a message (phone and/or email)"
+	echo "    when goesrecv/goesproc stop, the signal is lost, the disk fills up, images stop arriving"
+	echo "    or color images are skipped - and again when it's fixed."
+fi
+ask WATCHDOG   "Turn on the station watchdog? yes/no" "no"
+case "$WATCHDOG" in y|Y|yes|YES|Yes) WATCHDOG=yes;; *) WATCHDOG=no;; esac
+if [ "$WATCHDOG" = yes ]; then
+	if [ -z "${WD_NTFY:-}" ] && [ "$NONINTERACTIVE" != 1 ] && [ -z "${PREV_WD_NTFY:-}" ]; then
+		echo "    Phone alerts use the free ntfy app: install it, tap +, subscribe to a topic name only"
+		echo "    you know (e.g. $(echo "${STATION:-station}" | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]' | cut -c1-12)-$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n'))."
+	fi
+	ask WD_NTFY  "ntfy topic for phone alerts (Enter = none)" "none"
+	ask WD_EMAIL "Email address for alerts (Enter = none; sends through Gmail with an app password)" "none"
+fi
 ask OS_UPDATES "Install Raspberry Pi OS updates now, and security updates automatically from now on? yes/no (recommended: yes)" "yes"
 case "$OS_UPDATES" in n|N|no|NO|No) OS_UPDATES=no;; *) OS_UPDATES=yes;; esac
-for __k in SAT SDR GAIN BIAS_TEE STATION LOCATION LAT LON TZ_NAME NWS_STATE NWS_ZONE NWS_ORIG RADAR DATA KEEP_DAYS LOOPS SHARE SOLAR SPACE_NET FIRES COMPOSITES DCS OS_UPDATES; do
+for __k in SAT SDR GAIN BIAS_TEE STATION LOCATION LAT LON TZ_NAME NWS_STATE NWS_ZONE NWS_ORIG RADAR DATA KEEP_DAYS LOOPS SHARE SOLAR SPACE_NET FIRES COMPOSITES DCS WATCHDOG WD_NTFY WD_EMAIL OS_UPDATES; do
 	printf '%s=%s\n' "$__k" "${!__k}"
 done | sudo tee "$ANSWERS" >/dev/null
 
@@ -477,7 +492,7 @@ fi
 
 # ------------------------------------------------------------------ services
 say "Services"
-for u in goesrecv.service goesproc.service groundstation-videos.service groundstation-videos.timer groundstation-cleanup.service groundstation-cleanup.timer groundstation-fires.service groundstation-fires.timer groundstation-composite.service groundstation-composite.timer groundstation-dcs.service groundstation-dcs.timer; do
+for u in goesrecv.service goesproc.service groundstation-videos.service groundstation-videos.timer groundstation-cleanup.service groundstation-cleanup.timer groundstation-fires.service groundstation-fires.timer groundstation-composite.service groundstation-composite.timer groundstation-dcs.service groundstation-dcs.timer groundstation-watchdog.service; do
 	sed -e "s#@USER@#$RUN_USER#g" -e "s#@DATA@#$DATA#g" -e "s#@REPO@#$REPO#g" -e "s#@DCS@#${DCS_DIR:-$DATA/$SAT/dcs}#g" "$REPO/systemd/$u" | sudo tee "/etc/systemd/system/$u" >/dev/null
 done
 if [ $HAVE_SYSTEMD = 1 ]; then
@@ -501,6 +516,40 @@ if [ $HAVE_SYSTEMD = 1 ]; then
 		sudo systemctl start --no-block groundstation-dcs.service >/dev/null 2>&1 || true
 		ok "GOES DCS: platform list downloads now and weekly; choose platforms on the Earth Lab DCS page"
 	else sudo systemctl disable --now groundstation-dcs.timer >/dev/null 2>&1 || true; fi
+	if [ "$WATCHDOG" = yes ]; then
+		WD_INI=/etc/groundstation/watchdog.ini
+		if ! sudo test -f "$WD_INI"; then
+			__procs="goesrecv, goesproc"; command -v apache2 >/dev/null && __procs="$__procs, apache2"
+			__ntfy=""; [ "${WD_NTFY:-none}" != none ] && __ntfy="$WD_NTFY"
+			__mail=""; [ "${WD_EMAIL:-none}" != none ] && __mail="$WD_EMAIL"
+			__pass=""
+			if [ -n "$__mail" ] && [ "$NONINTERACTIVE" != 1 ]; then
+				echo "    Gmail app password for $__mail (Google account > Security > 2-Step Verification >"
+				read -r -s -p "    App passwords; Enter to skip and add it later to $WD_INI): " __pass || true; echo
+			fi
+			sudo mkdir -p /etc/groundstation
+			STATION="$STATION" DATA="$DATA" PROCS="$__procs" NTFY="$__ntfy" MAIL="$__mail" PASS="$__pass" python3 - "$REPO/scripts/watchdog.ini.example" <<'PYEOF' | sudo tee "$WD_INI" >/dev/null
+import os, re, sys
+t = open(sys.argv[1]).read()
+def put(k, v):
+	global t
+	t = re.sub(r'(?m)^(' + k + r'\s*=).*$', lambda m: m.group(1) + (' ' + v if v else ''), t, count=1)
+put('name', os.environ['STATION']); put('data', os.environ['DATA']); put('processes', os.environ['PROCS'])
+put('ntfy_topic', os.environ['NTFY']); put('email_to', os.environ['MAIL'])
+if os.environ['MAIL'] and '@gmail.' in os.environ['MAIL'].lower():
+	put('smtp_user', os.environ['MAIL']); put('email_from', os.environ['MAIL'])
+put('smtp_password', os.environ['PASS'])
+sys.stdout.write(t)
+PYEOF
+			unset __pass
+			sudo chown "$RUN_USER": "$WD_INI"; sudo chmod 600 "$WD_INI"
+			ok "watchdog settings: $WD_INI"
+		else ok "watchdog settings kept: $WD_INI"; fi
+		sudo systemctl enable groundstation-watchdog.service >/dev/null
+		sudo systemctl restart groundstation-watchdog.service >/dev/null
+		if python3 "$REPO/scripts/watchdog.py" --config "$WD_INI" --test >/dev/null 2>&1; then ok "watchdog running - a test message was sent to you"
+		else warn "watchdog running, but the test message didn't go out: check $WD_INI, then  python3 $REPO/scripts/watchdog.py --test"; fi
+	else sudo systemctl disable --now groundstation-watchdog.service >/dev/null 2>&1 || true; fi
 	ok "goesrecv, goesproc and nightly cleanup running"
 else
 	warn "systemd not running here - services installed but not started"

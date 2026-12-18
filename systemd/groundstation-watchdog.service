@@ -1,0 +1,15 @@
+[Unit]
+Description=Ground station watchdog (alerts when the station has a problem)
+After=network-online.target goesrecv.service
+Wants=network-online.target
+
+[Service]
+User=@USER@
+ExecStart=/usr/bin/python3 @REPO@/scripts/watchdog.py --config /etc/groundstation/watchdog.ini --state /var/lib/groundstation-watchdog/state.json
+StateDirectory=groundstation-watchdog
+Restart=always
+RestartSec=30
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

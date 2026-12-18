@@ -1,0 +1,65 @@
+; =====================================================================
+; Ground station watchdog settings  (/etc/groundstation/watchdog.ini)
+; After a change:  sudo systemctl restart groundstation-watchdog
+; Send a test message:  python3 /opt/groundstation/scripts/watchdog.py --test
+; =====================================================================
+
+[station]
+; Name used in the messages
+name = My Ground Station
+; The folder goesproc writes imagery to (goesproc --out)
+data = /srv/goes
+
+[notify]
+; ---- Phone (ntfy): install the free ntfy app (Android / iPhone), tap +, and
+; subscribe to a topic name only you know, e.g. mystation-7f3k9q. Put it here.
+; Anyone who knows the topic name can read the messages, so make it hard to guess.
+ntfy_topic  =
+ntfy_server = https://ntfy.sh
+; only for a private ntfy server with logins
+ntfy_token  =
+
+; ---- Email. For Gmail, make an "app password" (Google account > Security >
+; 2-Step Verification > App passwords) and use it below, not your normal password.
+email_to      =
+email_from    =
+smtp_server   = smtp.gmail.com
+smtp_port     = 587
+smtp_user     =
+smtp_password =
+
+; Remind me while a problem lasts, every N hours (0 = never)
+remind_hours  = 4
+; Daily "all good" report at this local time, e.g. 07:00 (empty = off)
+daily_summary =
+
+[checks]
+; seconds between checks
+interval        = 60
+; programs that must be running (names as "ps" shows them; add apache2 if the website runs on this Pi)
+processes       = goesrecv, goesproc
+; alert when one of them restarts this many times in 30 minutes (0 = off)
+restarts        = 3
+; goesrecv decoder stats ([decoder.stats_publisher] in goesrecv.conf); "off" to skip
+stats           = 127.0.0.1:6002
+; alert when the signal has been lost this long
+signal_minutes  = 5
+; "lost" = fewer good packets than this percent (or no packets at all)
+min_ok_percent  = 50
+; also "lost" when average Viterbi errors per packet stay above this (0 = don't use)
+max_viterbi     = 0
+disk_percent    = 85
+memory_percent  = 90
+temp_c          = 80
+; Raspberry Pi power supply under-voltage (vcgencmd)
+undervoltage    = yes
+; alert when no new image has been written for this many minutes (0 = off)
+imagery_minutes = 30
+; tell me when goesproc skips color images (band 2 and band 13 scan times too far apart)
+color_skips     = yes
+; gaps in the normal image cadence: notify, log (website only) or off.
+; Each gap is marked "upstream" (the signal was fine, NOAA didn't send it)
+; or "this station" (the signal was lost).
+gaps            = notify
+; how far back to look for gaps, hours
+gap_hours       = 1

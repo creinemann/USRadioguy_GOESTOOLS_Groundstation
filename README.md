@@ -90,6 +90,12 @@ the software. — Carl*
   weather stations relayed through GOES. Choose platforms on the Earth
   Lab DCS page by area and by what they measure; see their latest
   readings and a 3-day trend.
+- **Station watchdog** (optional, new): checks the station every minute
+  and messages your phone (ntfy) and/or email when goesrecv or goesproc
+  stops, the signal is lost, the disk fills, images stop arriving or color
+  images are skipped, and again when it's fixed. Gaps in the imagery are
+  marked *upstream* (NOAA didn't send them) or *this station*. A small PC
+  script catches a Pi that is switched off or frozen.
 - **Ground Station HUD:** live goesrecv signal quality (Viterbi errors,
   packets per second, gain, frequency) plus the Pi's CPU, temperature,
   memory and disk.
@@ -423,6 +429,52 @@ python3 scripts/dcs-platforms.py --dir /path/to/goes19/dcs --update
 python3 scripts/dcs-platforms.py --dir /path/to/goes19/dcs --states WI,MN --measure river,rain
 ```
 
+### Station watchdog (optional)
+Answer **yes** to *"Turn on the station watchdog?"*. Every minute it checks:
+
+| Check | Alerts when |
+|---|---|
+| Programs | goesrecv or goesproc (and Apache, if the website is on the Pi) isn't running, or keeps restarting |
+| Signal | no packets, or fewer than half good, for 5 minutes |
+| Pi health | imagery drive over 85% full, memory over 90%, CPU over 80 °C, power supply under-voltage |
+| Imagery | no new image for 30 minutes |
+| Color skips | goesproc skipped false color / GeoColor because band 2 and band 13 had different scan times |
+| Gaps | a product missed its usual cadence; marked *upstream* if the signal was locked the whole time (NOAA didn't send it) or *this station* if the signal was lost |
+
+You get one message when a problem starts, one when it clears, a reminder
+every 4 hours while it lasts, and, if you like, a daily report.
+
+**Where messages go** (pick one or both during install):
+- **Phone:** install the free **ntfy** app (Android / iPhone), tap **+**
+  and subscribe to a topic name only you know, then give the installer the
+  same name. Anyone who knows the name can read the messages, so make it
+  hard to guess.
+- **Email:** through Gmail with an *app password* (Google account →
+  Security → 2-Step Verification → App passwords), not your normal password.
+
+Settings are in `/etc/groundstation/watchdog.ini` (readable only by you).
+After a change:
+```bash
+sudo systemctl restart groundstation-watchdog
+python3 /opt/groundstation/scripts/watchdog.py --test    # send a test message
+python3 /opt/groundstation/scripts/watchdog.py --once    # show every check now
+journalctl -u groundstation-watchdog -f                  # what it's doing
+```
+The watchdog also writes `watchdog.json` in the imagery folder.
+
+**On the Windows PC** (optional): a Pi that's off or frozen can't send its
+own alert, so `windows\watchdog\watchdog-pc.ps1` checks each Pi from the PC
+every 5 minutes: the Pi answers on the network, its `watchdog.json` is
+still arriving with the imagery (so Syncthing / the copy task is working
+too), and the PC's own drives aren't full. Copy `watchdog-pc.ini.example` to
+`watchdog-pc.ini`, fill it in, then in PowerShell as Administrator:
+```powershell
+cd C:\USRadioguy-Groundstation\windows\watchdog
+powershell -ExecutionPolicy Bypass -File watchdog-pc.ps1 -Test      # test message
+powershell -ExecutionPolicy Bypass -File watchdog-pc.ps1 -Once      # check now
+powershell -ExecutionPolicy Bypass -File watchdog-pc.ps1 -Install   # every 5 minutes
+```
+
 ### Space Weather pages (optional, for GRB stations)
 GOES HRIT doesn't carry Sun imagery, but a **GRB** station does. If
 you have a folder of SDO/SUVI images (yours, or one shared from a GRB
@@ -478,9 +530,11 @@ scripts/
   setup-fires-only.sh       adds USRG_ActiveFires to a Pi without this installer
   setup-dcs-only.sh         adds GOES DCS to a Pi without this installer
   dcs-platforms.py          GOES DCS: NWS platform list, and which platforms goesproc saves
+  watchdog.py               station watchdog: alerts by ntfy and/or email (settings: watchdog.ini.example)
 systemd/                    service and timer units (filled in by install.sh)
 templates/vitality/         product catalog the site config is built from
 windows/                    Windows scripts: video loops, cleanup, copy imagery from the Pis
+  watchdog/                   PC-side watchdog: checks the Pis are up and their files still arrive
 ```
 
 ### Running the website on Windows

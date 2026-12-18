@@ -1,0 +1,45 @@
+; =====================================================================
+; PC side of the ground station watchdog. Copy to watchdog-pc.ini (same
+; folder as watchdog-pc.ps1) and edit. Then, in PowerShell as Administrator:
+;   powershell -ExecutionPolicy Bypass -File watchdog-pc.ps1 -Test
+;   powershell -ExecutionPolicy Bypass -File watchdog-pc.ps1 -Once
+;   powershell -ExecutionPolicy Bypass -File watchdog-pc.ps1 -Install
+; =====================================================================
+
+[notify]
+; Same choices as the Pi's watchdog.ini (use the same ntfy topic to get everything in one place)
+ntfy_topic    =
+ntfy_server   = https://ntfy.sh
+ntfy_token    =
+email_to      =
+email_from    =
+smtp_server   = smtp.gmail.com
+smtp_port     = 587
+smtp_user     =
+smtp_password =
+remind_hours  = 4
+
+[pc]
+name         = Ground station PC
+; drives to watch, comma separated
+disks        = C:, E:
+disk_percent = 90
+
+; One [station.<id>] section per receiver Pi.
+;   host     the Pi's address on your network (checked on port 22, SSH; set port = 80 for the website)
+;   status   where the Pi's watchdog.json lands on this PC (Syncthing / the copy task bring it with the imagery)
+;   status_minutes  alert when it is older than this
+;   imagery  optional: the Pi's imagery folder on this PC, for a Pi without the watchdog
+;   imagery_minutes alert when the newest image is older than this
+[station.east]
+name            = GOES-19 station
+host            = 192.168.1.10
+status          = D:\Satellite Imagery\watchdog.json
+status_minutes  = 15
+;imagery        = D:\Satellite Imagery
+;imagery_minutes = 45
+
+;[station.west]
+;name           = GOES-18 station
+;host           = 192.168.1.11
+;status         = D:\Satellite Imagery GOESWEST\watchdog.json
