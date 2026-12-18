@@ -183,11 +183,11 @@ fi
 ask DCS        "Turn on GOES DCS platform reports? yes/no" "no"
 case "$DCS" in y|Y|yes|YES|Yes) DCS=yes;; *) DCS=no;; esac
 if [ -z "${WATCHDOG:-}" ] && [ "$NONINTERACTIVE" != 1 ]; then
-	echo "    Watson, the station watchdog (named after USRadioguy's dog): checks the station every minute and sends you a message (phone and/or email)"
+	echo "    Watchdog: checks the station every minute and sends you a message (phone and/or email)"
 	echo "    when goesrecv/goesproc stop, the signal is lost, the disk fills up, images stop arriving"
 	echo "    or color images are skipped - and again when it's fixed."
 fi
-ask WATCHDOG   "Turn on Watson, the station watchdog? yes/no" "no"
+ask WATCHDOG   "Turn on the station watchdog? yes/no" "no"
 case "$WATCHDOG" in y|Y|yes|YES|Yes) WATCHDOG=yes;; *) WATCHDOG=no;; esac
 if [ "$WATCHDOG" = yes ]; then
 	if [ -z "${WD_NTFY:-}" ] && [ "$NONINTERACTIVE" != 1 ] && [ -z "${PREV_WD_NTFY:-}" ]; then
@@ -560,7 +560,7 @@ PYEOF
 		else ok "watchdog settings kept: $WD_INI"; fi
 		sudo systemctl enable groundstation-watchdog.service >/dev/null
 		sudo systemctl restart groundstation-watchdog.service >/dev/null
-		if python3 "$REPO/scripts/watchdog.py" --config "$WD_INI" --test >/dev/null 2>&1; then ok "Watson is on duty - a test message was sent to you"
+		if python3 "$REPO/scripts/watchdog.py" --config "$WD_INI" --test >/dev/null 2>&1; then ok "watchdog running - a test message was sent to you"
 		else warn "watchdog running, but the test message didn't go out: check $WD_INI, then  python3 $REPO/scripts/watchdog.py --test"; fi
 	else sudo systemctl disable --now groundstation-watchdog.service >/dev/null 2>&1 || true; fi
 	ok "goesrecv, goesproc and nightly cleanup running"

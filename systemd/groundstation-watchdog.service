@@ -1,5 +1,5 @@
 [Unit]
-Description=Watson, the ground station watchdog (alerts when the station has a problem)
+Description=Ground station watchdog (alerts when the station has a problem)
 After=network-online.target goesrecv.service
 Wants=network-online.target
 

@@ -90,8 +90,7 @@ the software. — Carl*
   weather stations relayed through GOES. Choose platforms on the Earth
   Lab DCS page by area and by what they measure; see their latest
   readings and a 3-day trend.
-- **Watson, the station watchdog** (optional, new; named after USRadioguy's
-  dog Watson, who never misses anything either): checks the station every minute
+- **Station watchdog** (optional, new): checks the station every minute
   and messages your phone (ntfy) and/or email when goesrecv or goesproc
   stops, the signal is lost, the disk fills, images stop arriving or color
   images are skipped, and again when it's fixed. Gaps in the imagery are
@@ -430,10 +429,8 @@ python3 scripts/dcs-platforms.py --dir /path/to/goes19/dcs --update
 python3 scripts/dcs-platforms.py --dir /path/to/goes19/dcs --states WI,MN --measure river,rain
 ```
 
-### Watson, the station watchdog (optional)
-🐕 Named after USRadioguy's dog Watson. Answer **yes** to *"Turn on Watson,
-the station watchdog?"*. On a Pi set up without this installer, run
-`bash scripts/setup-watson.sh` from the repository instead. Every minute he checks:
+### Station watchdog (optional)
+Answer **yes** to *"Turn on the station watchdog?"*. Every minute it checks:
 
 | Check | Alerts when |
 |---|---|
@@ -538,8 +535,7 @@ scripts/
   setup-fires-only.sh       adds USRG_ActiveFires to a Pi without this installer
   setup-dcs-only.sh         adds GOES DCS to a Pi without this installer
   dcs-platforms.py          GOES DCS: NWS platform list, and which platforms goesproc saves
-  watchdog.py               Watson, the station watchdog: alerts by email and/or ntfy (settings: watchdog.ini.example)
-  setup-watson.sh           adds Watson to a Pi without this installer
+  watchdog.py               station watchdog: alerts by ntfy and/or email (settings: watchdog.ini.example)
 systemd/                    service and timer units (filled in by install.sh)
 templates/vitality/         product catalog the site config is built from
 windows/                    Windows scripts: video loops, cleanup, copy imagery from the Pis
