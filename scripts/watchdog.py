@@ -21,7 +21,7 @@ Only the Python 3 standard library is used.
 
 Copyright 2026 Carl Reinemann (USRadioguy). GPL v3.
 """
-import argparse, configparser, getpass, datetime as dt, json, os, re, smtplib, socket, ssl, statistics, struct, subprocess, sys, time, urllib.error, urllib.request
+import argparse, configparser, fnmatch, getpass, datetime as dt, json, os, re, smtplib, socket, ssl, statistics, struct, subprocess, sys, time, urllib.error, urllib.request
 from email.message import EmailMessage
 
 CONFIG = '/etc/groundstation/watchdog.ini'
@@ -41,7 +41,7 @@ def load_config(path):
 		'checks': {'interval': '60', 'processes': 'goesrecv, goesproc', 'restarts': '3',
 			'stats': '127.0.0.1:6002', 'signal_minutes': '5', 'min_ok_percent': '50', 'max_viterbi': '0',
 			'disk_percent': '85', 'memory_percent': '90', 'temp_c': '80', 'undervoltage': 'yes',
-			'imagery_minutes': '30', 'color_skips': 'no', 'gaps': 'notify', 'gap_hours': '1'},
+			'imagery_minutes': '30', 'color_skips': 'no', 'gaps': 'notify', 'gap_hours': '1', 'gap_ignore': 'USRG_*, fc, *LUT*'},
 	})
 	if not c.read(path):
 		sys.exit(f'watchdog: no settings file at {path} (copy watchdog.ini.example there)')
@@ -274,8 +274,14 @@ def find_gaps(cfg, files, st, now):
 	for k in [k for k, t in seen.items() if now - t > 2 * 86400]:
 		del seen[k]
 	lock = st.get('lock', [])
+	# products made from two bands (color, GeoColor, LUTs) are left out: goesproc skips them when
+	# NOAA stamps the bands minutes apart, which isn't a station problem
+	ignore = [x.strip().lower() for x in cfg.get('checks', 'gap_ignore').split(',') if x.strip()]
 	out = []
 	for prod, times in files.items():
+		leaf = prod.rsplit('/', 1)[-1].lower()
+		if any(fnmatch.fnmatchcase(leaf, pat) for pat in ignore):
+			continue
 		recent = [t for t in times if now - t < 6 * 3600]
 		if len(recent) < 8:
 			continue

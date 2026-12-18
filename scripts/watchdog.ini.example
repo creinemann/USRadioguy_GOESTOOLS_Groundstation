@@ -65,3 +65,9 @@ color_skips     = no
 gaps            = notify
 ; how far back to look for gaps, hours
 gap_hours       = 1
+; product folders left out of the gap check (wildcards allowed). Color products
+; (false color, LUTs, USRG_GeoColor/GeoFusion/ActiveFires) are skipped by goesproc when
+; NOAA stamps band 2 and band 13 minutes apart, so they'd report gaps that aren't the
+; station's fault. The single channels (ch02, ch13...) still show any real gap.
+; Empty = check every product.
+gap_ignore      = USRG_*, fc, *LUT*
