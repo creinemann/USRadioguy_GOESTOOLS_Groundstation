@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-watchdog.py - USRadioguy ground station watchdog (Dec 2026)
+watchdog.py - Watson, the USRadioguy ground station watchdog (Dec 2026)
+Named after Carl's dog Watson, who never misses anything either.
 
 Runs on a receiver Pi and checks the station once a minute:
   * goesrecv / goesproc (and the web server) are running, and not crash-looping
@@ -23,6 +24,7 @@ Copyright 2026 Carl Reinemann (USRadioguy). GPL v3.
 """
 import argparse, configparser, fnmatch, getpass, datetime as dt, json, os, re, smtplib, socket, ssl, statistics, struct, subprocess, sys, time, urllib.error, urllib.request
 from email.message import EmailMessage
+from email.utils import formataddr
 
 CONFIG = '/etc/groundstation/watchdog.ini'
 STATE = '/var/lib/groundstation-watchdog/state.json'
@@ -331,7 +333,7 @@ def send(cfg, title, body, priority='default', tags=''):
 	if n.get('email_to', '').strip():
 		m = EmailMessage()
 		m['Subject'] = title
-		m['From'] = n.get('email_from', '').strip() or n.get('smtp_user', '').strip()
+		m['From'] = formataddr(('Watson, station watchdog', n.get('email_from', '').strip() or n.get('smtp_user', '').strip()))
 		m['To'] = n['email_to'].strip()
 		m.set_content(body)
 		try:
@@ -463,7 +465,7 @@ def round_once(cfg, st, now, quiet=False):
 			body = ('All checks OK.' if not bad else 'Problems now:\n' + '\n'.join('• ' + b for b in bad)) + '\n\n' + \
 				'\n'.join(f'{k}: {c["msg"]}' for k, c in sorted(checks.items())) + \
 				f"\n\nLast 24 h: {sum(1 for e in day if e['kind'] == 'problem')} problems, {sum(1 for e in day if e['kind'] == 'gap')} gaps, {sum(1 for e in day if e['kind'] == 'skip')} color skip notes."
-			msgs.append((f'📡 {name}: daily report' + (' - all good' if not bad else ''), body, 'min', 'satellite'))
+			msgs.append((f'🐕 {name}: Watson\'s daily report' + (' - all good' if not bad else ''), body, 'min', 'dog'))
 
 	for p in problems:
 		events.append({'t': int(now), 'kind': 'problem', 'msg': p})
@@ -552,7 +554,7 @@ def save_state(st):
 
 def main():
 	global STATE
-	ap = argparse.ArgumentParser(description='Ground station watchdog')
+	ap = argparse.ArgumentParser(description='Watson, the ground station watchdog')
 	ap.add_argument('--config', default=CONFIG)
 	ap.add_argument('--state', default=STATE)
 	ap.add_argument('--test', action='store_true', help='send a test message and exit')
@@ -566,7 +568,7 @@ def main():
 	name = cfg.get('station', 'name')
 
 	if a.test:
-		sent = send(cfg, f'📡 {name}: watchdog test', f'Test message from the {name} watchdog on {socket.gethostname()}. If you can read this, alerts will reach you.', 'default', 'satellite')
+		sent = send(cfg, f'🐕 {name}: Woof! Test from Watson', f'Watson, the watchdog for {name} (on {socket.gethostname()}), checking in. If you can read this, his alerts will reach you.', 'default', 'dog')
 		n = cfg['notify']
 		if sent:
 			print('sent by: ' + ', '.join(sent))
@@ -589,9 +591,9 @@ def main():
 	st = load_state()
 	st.setdefault('started', int(time.time()))
 	if len(st) == 1:
-		st['outbox'] = [[f'📡 {name}: watchdog started', 'The station watchdog is now checking this station every minute.', 'min', 'satellite', int(time.time())]]
+		st['outbox'] = [[f'🐕 {name}: Watson is on duty', 'Watson, the station watchdog, is now checking this station every minute and will bark (email) if anything goes wrong.', 'min', 'dog', int(time.time())]]
 	interval = max(20, cfg.getint('checks', 'interval'))
-	log(f'watchdog for {name}: checking every {interval} s')
+	log(f'Watson on duty for {name}: checking every {interval} s')
 	while True:
 		t0 = time.time()
 		try:

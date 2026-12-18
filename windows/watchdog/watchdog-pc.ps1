@@ -1,5 +1,5 @@
 ﻿<#
-  watchdog-pc.ps1 - USRadioguy ground station watchdog, PC side (Dec 2026)
+  watchdog-pc.ps1 - Watson, the USRadioguy ground station watchdog, PC side (Dec 2026)
   ========================================================================
   A Pi that is switched off, frozen or off the network can't send its own
   alert. This runs on the Windows PC every 5 minutes and checks, for each Pi:
@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Continue'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $Config) { $Config = Join-Path $Here 'watchdog-pc.ini' }
 $StateFile = Join-Path $env:ProgramData 'USRadioguy\watchdog-pc-state.json'
-$TaskName = 'USRadioguy Station Watchdog'
+$TaskName = 'USRadioguy Watson Station Watchdog'
 
 function Read-Ini([string]$path) {
     $ini = @{}; $sec = ''
@@ -82,7 +82,8 @@ function Send-Alert([string]$title, [string]$body, [int]$priority = 3, [string]$
             $smtp = New-Object Net.Mail.SmtpClient((Get-Setting $notify 'smtp_server' 'smtp.gmail.com'), [int](Get-Setting $notify 'smtp_port' '587'))
             $smtp.EnableSsl = $true
             if ($user) { $smtp.Credentials = New-Object Net.NetworkCredential($user, ((Get-Setting $notify 'smtp_password') -replace ' ', '')) }
-            $m = New-Object Net.Mail.MailMessage($from, $to, $title, $body)
+            $m = New-Object Net.Mail.MailMessage((New-Object Net.Mail.MailAddress($from, 'Watson, station watchdog')), (New-Object Net.Mail.MailAddress($to)))
+            $m.Subject = $title; $m.Body = $body
             $m.SubjectEncoding = [Text.Encoding]::UTF8; $m.BodyEncoding = [Text.Encoding]::UTF8
             $smtp.Send($m); $m.Dispose(); $smtp.Dispose()
             $sent += 'email'
@@ -92,7 +93,7 @@ function Send-Alert([string]$title, [string]$body, [int]$priority = 3, [string]$
 }
 
 if ($Test) {
-    $s = Send-Alert "📡 $($pcName): PC watchdog test" "Test message from the PC watchdog on $env:COMPUTERNAME. If you can read this, alerts will reach you." 3 'satellite'
+    $s = Send-Alert "🐕 $($pcName): Woof! Test from Watson" "Watson, the station watchdog on the PC ($env:COMPUTERNAME), checking in. If you can read this, his alerts will reach you." 3 'dog'
     if ($s) { Write-Host "sent by: $($s -join ', ')"; exit 0 } else { Write-Host "nothing sent - set ntfy_topic and/or email_to in $Config"; exit 1 }
 }
 
